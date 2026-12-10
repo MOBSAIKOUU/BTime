@@ -68,11 +68,11 @@ part of this work.
 
 ## Approaches considered
 
-| Approach | Benefit | Cost and limitation |
-| --- | --- | --- |
-| Formatting and naming only | Small diffs and low structural risk | Leaves feature coupling and shared state largely intact |
-| Incremental modular refactor | Clear ownership with checks between extractions | Requires deliberate interfaces and test-harness adaptation |
-| Replacement implementation | Freedom to rebuild every internal detail | Harder to distinguish structural improvements from behavioral drift |
+| Approach                     | Benefit                                         | Cost and limitation                                                 |
+| ---------------------------- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| Formatting and naming only   | Small diffs and low structural risk             | Leaves feature coupling and shared state largely intact             |
+| Incremental modular refactor | Clear ownership with checks between extractions | Requires deliberate interfaces and test-harness adaptation          |
+| Replacement implementation   | Freedom to rebuild every internal detail        | Harder to distinguish structural improvements from behavioral drift |
 
 Selected: incremental modular refactor. It addresses the concrete maintenance
 problems without discarding working behavior or the existing static deployment.

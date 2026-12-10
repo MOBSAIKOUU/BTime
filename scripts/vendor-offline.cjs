@@ -44,10 +44,12 @@ async function download(url) {
   const pending = new Set(Object.values(roots));
   while (pending.size) {
     const batch = [...pending].slice(0, 5);
-    batch.forEach((url) => pending.delete(url));
+    for (const url of batch) pending.delete(url);
     await Promise.all(batch.map(download));
-    for (const url of batch) for (const dependency of resources.get(url).dependencies.values()) {
-      if (!resources.has(dependency)) pending.add(dependency);
+    for (const url of batch) {
+      for (const dependency of resources.get(url).dependencies.values()) {
+        if (!resources.has(dependency)) pending.add(dependency);
+      }
     }
     if (resources.size > 400) throw Error('Unexpected dependency graph size');
   }

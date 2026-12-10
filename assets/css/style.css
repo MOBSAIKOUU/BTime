@@ -580,8 +580,6 @@ body {
   overflow-x: hidden;
 }
 
-/* Animation backgrounds handled directly on body for each palette */
-
 button {
   font: inherit;
   touch-action: manipulation;
@@ -830,7 +828,6 @@ h1 {
   margin-bottom: 0;
 }
 
-
 .scramble-refresh {
   display: inline-grid;
   flex: 0 0 44px;
@@ -1033,8 +1030,7 @@ body[data-palette="chessboard"] .timer-state.holding {
   text-shadow: none;
 }
 
-
-/* Hold Duration Feedback (Red while holding <0.75s, Green when ready >=0.75s) */
+/* Hold feedback changes when the timer controller marks the press ready. */
 .timer-state.holding.holding-wait {
   color: var(--danger) !important;
 }
@@ -1809,7 +1805,8 @@ html.ios-standalone body {
   transition: color 0.2s ease;
 }
 
-/* Cartoon: full-viewport paper, ink outlines, and compact offset shadows. */
+/* Palette overrides below the responsive rules. Their position preserves cascade priority.
+   Cartoon uses paper, ink outlines, and compact offset shadows. */
 body[data-palette="cartoon"] {
   --bg: #fff3c9;
   --bg-2: #fff3c9;
@@ -2090,7 +2087,7 @@ body[data-palette="conan-blue"] .palette-edition-tag {
   }
 }
 
-/* Keep the number of history rows bounded while retaining the complete archive. */
+/* History paging. These rules extend the earlier layout when pagination is visible. */
 .history-header { flex-wrap: wrap; row-gap: 4px; }
 .history-pagination {
   display: flex;

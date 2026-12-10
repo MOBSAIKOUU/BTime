@@ -1,0 +1,4 @@
+interface:
+  display_name: "Human Code"
+  short_description: "Code that humans can understand and maintain"
+  default_prompt: "Use $human-code to make this code easier to understand while preserving its required behavior."

@@ -1,6 +1,6 @@
 /* Bump this version whenever HTML, CSS, JavaScript, or vendor assets change. */
 const CACHE_PREFIX = "btime-";
-const CACHE_VERSION = "v72";
+const CACHE_VERSION = "v74";
 const SHELL_CACHE = `${CACHE_PREFIX}${CACHE_VERSION}-shell`;
 const STATIC_CACHE = `${CACHE_PREFIX}${CACHE_VERSION}-static`;
 const FONT_CACHE = `${CACHE_PREFIX}fonts-v1`;
@@ -12,10 +12,26 @@ const APP_SHELL = [
   "/assets/css/style.css",
   "/assets/css/content.css",
   "/assets/js/app.js",
-  "/assets/js/pwa.js",
+  "/assets/js/domain/events.js",
+  "/assets/js/domain/solve-format.js",
+  "/assets/js/domain/solves.js",
+  "/assets/js/domain/statistics.js",
+  "/assets/js/domain/time.js",
   "/assets/js/history-store.js",
+  "/assets/js/history/controller.js",
+  "/assets/js/history/view.js",
+  "/assets/js/pwa.js",
+  "/assets/js/scrambles/controller.js",
+  "/assets/js/scrambles/drawing.js",
+  "/assets/js/settings/preferences.js",
+  "/assets/js/settings/view.js",
+  "/assets/js/statistics/view.js",
+  "/assets/js/timer/controller.js",
   "/assets/js/tnoodle-client.mjs",
   "/assets/js/tnoodle-worker.mjs",
+  "/assets/js/ui/clipboard.js",
+  "/assets/js/ui/confirmation-tap.js",
+  "/assets/js/ui/solve-dialogs.js",
   "/assets/Images/Logo/BtimeLogo-clean.png",
   "/assets/Images/Logo/Favicon%20Assets/favicon.ico",
   "/assets/Images/Logo/Favicon%20Assets/apple-touch-icon.png",

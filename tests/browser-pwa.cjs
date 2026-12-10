@@ -6,7 +6,7 @@ const http = require('node:http');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
-const currentVersion = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').match(/const CACHE_VERSION = '([^']+)'/)[1];
+const currentVersion = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').match(/const CACHE_VERSION = (['"])([^'"]+)\1/)[2];
 const executable = process.env.BTIME_BROWSER_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'btime-pwa-'));
 let browser;
@@ -32,7 +32,7 @@ const timeout = (promise, milliseconds = 20000) => {
     response.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
     response.setHeader('Cache-Control', 'no-cache');
     if (pathname === '/sw.js' && simulateUpdate) {
-      response.end(fs.readFileSync(file, 'utf8').replace(/const CACHE_VERSION = '[^']+'/, "const CACHE_VERSION = 'browser-update'"));
+      response.end(fs.readFileSync(file, 'utf8').replace(/const CACHE_VERSION = (['"])[^'"]+\1/, "const CACHE_VERSION = 'browser-update'"));
       return;
     }
     fs.createReadStream(file).pipe(response);
@@ -156,9 +156,43 @@ const timeout = (promise, milliseconds = 20000) => {
   assert.equal(await evaluate('document.getElementById("refreshBTime").disabled'), true);
   await evaluate(`const toggle=document.getElementById('inspectionToggle');toggle.checked=false;toggle.dispatchEvent(new Event('change'));`);
   assert.equal(await evaluate('document.getElementById("refreshBTime").disabled'), false);
-  await evaluate(`document.body.dataset.historySaving='true';`);
-  assert.equal(await evaluate('document.getElementById("refreshBTime").disabled'), true);
-  await evaluate(`document.body.dataset.historySaving='false';`);
+  const saveBlocked = await evaluate(`(async () => {
+    const original = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function(stores, mode, options) {
+      if (mode === 'readwrite') throw new DOMException('Test storage failure', 'QuotaExceededError');
+      return original.call(this, stores, mode, options);
+    };
+    try {
+      const toggle = document.getElementById('manualTimeToggle');
+      const input = document.getElementById('timerDisplay');
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event('change'));
+      input.value = '9.50';
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      toggle.checked = false;
+      toggle.dispatchEvent(new Event('change'));
+      const retry = document.getElementById('retryHistory');
+      while (retry.hidden) await new Promise(resolve => requestAnimationFrame(resolve));
+      return {
+        saving: document.body.dataset.historySaving,
+        updateDisabled: document.getElementById('refreshBTime').disabled,
+      };
+    } finally {
+      IDBDatabase.prototype.transaction = original;
+    }
+  })()`);
+  assert.deepEqual(saveBlocked, { saving: 'true', updateDisabled: true });
+  await evaluate(`(async () => {
+    document.getElementById('retryHistory').click();
+    while (document.body.dataset.historySaving === 'true') {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+    document.querySelector('#solveActions [data-action="delete"]').click();
+    while (document.body.dataset.historySaving === 'true') {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  })()`);
   assert.equal(await evaluate('document.getElementById("refreshBTime").disabled'), false);
   const updatedLoad = new Promise((resolve) => { loaded = resolve; });
   await evaluate('document.getElementById("refreshBTime").click()');

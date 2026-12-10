@@ -61,7 +61,7 @@ function expectedAverage(solves, size) {
       assert.equal(await page.evaluate(() => window.copied), text);
       const box = await page.locator('#averageDetails').evaluate(el => ({ width: el.getBoundingClientRect().width, scroll: el.scrollWidth, client: el.clientWidth, viewport: innerWidth }));
       assert.ok(box.width <= box.viewport && box.scroll <= box.client);
-      await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => document.activeElement.id), 'stat-avg' + size);
+      await page.keyboard.press('Escape'); await page.waitForFunction(id => document.activeElement.id === id, 'stat-avg' + size);
     }
     await page.goto(origin, { waitUntil: 'domcontentloaded' }); await verify();
     for (const size of sizes) await breakdown(size);

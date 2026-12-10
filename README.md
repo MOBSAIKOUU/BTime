@@ -189,7 +189,13 @@ component. Runtime engine and drawing dependencies are bundled locally.
 | `guide.html` | Static guide to controls, puzzles, averages, saved data, and offline use |
 | `assets/css/style.css` | Responsive layout and color palettes |
 | `assets/css/content.css` | Static guide styles |
-| `assets/js/app.js` | Timing, manual entry, statistics, and interface behavior |
+| `assets/js/app.js` | Startup, event changes, and coordination between features |
+| `assets/js/timer/` | Clock, inspection, manual entry, and keyboard/touch input |
+| `assets/js/history/` | Active history, write queue, retry, paging, and history view |
+| `assets/js/statistics/` | Statistics panel and average details |
+| `assets/js/domain/` | Event codes, solve records, time formatting, and average rules |
+| `assets/js/scrambles/` | Scramble queues, warmups, and drawing integration |
+| `assets/js/settings/` and `assets/js/ui/` | Preferences, settings controls, solve dialogs, and clipboard |
 | `assets/js/history-store.js` | IndexedDB history, paging, and indexed statistics |
 | `assets/js/tnoodle-client.mjs` | Scramble worker management and requests |
 | `assets/js/tnoodle-worker.mjs` | TNoodle generation, validation, and 4x4 table loading |
@@ -225,7 +231,8 @@ source adaptations, and dependency versions are documented in
 
 ## Testing
 
-Run the automated checks from the repository root:
+Run the automated checks from the repository root with Node.js 22.12 or newer.
+The test harness loads the browser's ES modules from the CommonJS test runner.
 
 ```sh
 node --test tests/app.test.cjs tests/pwa.test.cjs tests/tnoodle-client.test.cjs

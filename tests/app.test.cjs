@@ -42,7 +42,7 @@ function createApp(saved = {}, storageBlocked = false) {
     append(...children) { this.children.push(...children); }
     appendChild(child) { this.children.push(child); }
     replaceChildren(...children) { this.children = children; }
-    replaceWith() {}
+    replaceWith(replacement) { if (replacement.id) elements.set(replacement.id, replacement); }
     remove() {}
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
@@ -68,17 +68,21 @@ function createApp(saved = {}, storageBlocked = false) {
   element('solveActions').querySelectorAll = () => actions;
   const document = new Element();
   document.body = new Element();
+  document.documentElement = new Element();
+  document.querySelector = () => null;
   document.activeElement = null;
   document.getElementById = element;
   document.createElement = () => new Element();
   document.querySelectorAll = (selector) => selector === '.solve-actions .result-action' ? actions
     : selector.startsWith('button, select, input') ? [...elements.values()] : [];
   const window = new Element();
+  window.matchMedia = () => ({ matches: false });
   const schedule = (callback, delay) => { const id = ++nextId; timers.set(id, { callback, delay, due: now + delay }); return id; };
   window.setTimeout = schedule;
   window.clearTimeout = (id) => timers.delete(id);
   const context = vm.createContext({
-    document, window, navigator: {}, customElements: { get: () => true },
+    document, window, navigator: {}, getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    MutationObserver: class { observe() {} }, customElements: { get: () => true },
     console: { error() {}, debug() {} },
     performance: { now: () => now },
     localStorage: {
@@ -90,7 +94,17 @@ function createApp(saved = {}, storageBlocked = false) {
     cancelAnimationFrame: (id) => frames.delete(id),
     loadExternalModule: () => new Promise(() => {}),
   });
-  vm.runInContext(source.replace(/import\('(?:https:|\/assets\/)[^']+'\)/g, 'loadExternalModule()'), context);
+  // Load browser modules through Node; the entry script runs against the fake browser.
+  const entry = source.replace(/^import \{ ([^}]+) \} from '([^']+)';$/gm, (_, names, specifier) => {
+    const modulePath = path.resolve(root, 'assets/js', specifier);
+    return 'const { ' + names + ' } = loadAppModule(' + JSON.stringify(modulePath) + ');';
+  });
+  const { bindConfirmationAction } = require('../assets/js/ui/confirmation-tap.js');
+  context.bindConfirmationAction = (button, action) => bindConfirmationAction(button, action, context.performance);
+  Object.assign(context, require('../assets/js/domain/statistics.js'),
+    require('../assets/js/domain/time.js'), require('../assets/js/domain/solves.js'));
+  context.loadAppModule = require;
+  vm.runInContext(entry.replace(/import\('(?:https:|\/assets\/)[^']+'\)/g, 'loadExternalModule()'), context);
   return {
     run: (code) => vm.runInContext(code, context), element, window, storage,
     advance(ms) { now += ms; },
@@ -101,6 +115,7 @@ function createApp(saved = {}, storageBlocked = false) {
         if (timer.due <= now) { timers.delete(id); timer.callback(); }
       }
     },
+    pendingTimers(delay) { return [...timers.values()].filter(timer => timer.delay === delay).length; },
     holdReady(delay = 300) {
       const entry = [...timers.entries()].find(([, timer]) => timer.delay === delay);
       assert.ok(entry, delay + 'ms start timeout scheduled');
@@ -111,7 +126,7 @@ function createApp(saved = {}, storageBlocked = false) {
 
 test('complete startup tolerates unavailable storage and applies a saved theme', () => {
   const blocked = createApp({}, true);
-  assert.equal(blocked.run('state'), 'ready');
+  assert.equal(blocked.run('timer.getPhase()'), 'ready');
   assert.equal(blocked.run('inspectionEnabled'), true);
   const saved = createApp({ 'bcube-timer-theme': '"cartoon"' });
   assert.equal(saved.run('document.body.dataset.palette'), 'cartoon');
@@ -119,32 +134,32 @@ test('complete startup tolerates unavailable storage and applies a saved theme',
 
 test('rejects malformed history, invalid results/times, and oversized storage', () => {
   const app = createApp();
-  assert.equal(app.run('normalizeHistory({}, "333").length'), 0);
-  assert.equal(app.run('normalizeHistory([null, [], {baseTimeMs:-1}, {baseTimeMs:1,result:"bad"}, {baseTimeMs:1e100}], "333").length'), 0);
+  assert.equal(app.run('normalizeHistory({}, "333", normalizeScramble).length'), 0);
+  assert.equal(app.run('normalizeHistory([null, [], {baseTimeMs:-1}, {baseTimeMs:1,result:"bad"}, {baseTimeMs:1e100}], "333", normalizeScramble).length'), 0);
   assert.equal(app.run('normalizeScramble("<img onerror=alert(1)>")'), '');
-  assert.equal(app.run('normalizeScramble("R".repeat(MAX_SCRAMBLE_LENGTH + 1))'), '');
+  assert.equal(app.run('normalizeScramble("R".repeat(10001))'), '');
   app.storage.set('oversized', 'x'.repeat(1000001));
-  assert.equal(app.run('readStoredValue("oversized")'), null);
+  assert.equal(app.run('preferences.readStoredValue("oversized")'), null);
 });
 
 test('preserves valid/legacy solves and derives penalty times from the base time', () => {
   const app = createApp();
-  assert.equal(app.run('normalizeSolve({id:1,timeMs:"12340",scramble:"R U"}, "333").baseTimeMs'), 12340);
-  assert.equal(app.run('normalizeSolve({baseTimeMs:10000,timeMs:999,result:"+2"}, "333").timeMs'), 12000);
-  assert.equal(app.run('normalizeSolve({result:"dnf"}, "333").timeMs'), null);
-  assert.equal(app.run('normalizeHistory(Array.from({length:60}, (_,i)=>({id:i,baseTimeMs:i})), "333")[0].id'), '0');
-  assert.equal(app.run('new Set(normalizeHistory([{id:"a",baseTimeMs:1},{id:"a",baseTimeMs:2}], "333").map(s=>s.id)).size'), 2);
+  assert.equal(app.run('normalizeSolve({id:1,timeMs:"12340",scramble:"R U"}, "333", normalizeScramble).baseTimeMs'), 12340);
+  assert.equal(app.run('normalizeSolve({baseTimeMs:10000,timeMs:999,result:"+2"}, "333", normalizeScramble).timeMs'), 12000);
+  assert.equal(app.run('normalizeSolve({result:"dnf"}, "333", normalizeScramble).timeMs'), null);
+  assert.equal(app.run('normalizeHistory(Array.from({length:60}, (_,i)=>({id:i,baseTimeMs:i})), "333", normalizeScramble)[0].id'), '0');
+  assert.equal(app.run('new Set(normalizeHistory([{id:"a",baseTimeMs:1},{id:"a",baseTimeMs:2}], "333", normalizeScramble).map(s=>s.id)).size'), 2);
 });
 
 test('booleans use strict defaults, and basic storage preserves every solve', () => {
   const app = createApp({ 'bcube-timer-inspection': '"false"', 'bcube-timer-hold-to-start': '{}' });
   assert.equal(app.run('inspectionEnabled'), true);
   assert.equal(app.run('holdToStartEnabled'), false);
-  app.run('recentSolves = Array.from({length:60}, (_,i)=>({id:String(i),baseTimeMs:i,result:"ok"})); saveHistory()');
+  for (let i = 0; i < 60; i++) app.run('recordSolve(' + i + ')');
   const saved = JSON.parse(app.storage.get('bcube-timer-history'));
   assert.equal(saved.length, 60);
-  assert.equal(saved[0].id, '0');
-  assert.equal(saved[59].id, '59');
+  assert.equal(saved[0].baseTimeMs, 0);
+  assert.equal(saved[59].baseTimeMs, 59);
 });
 
 test('manual time entry handles ordinary times/penalties and rejects invalid numbers', () => {
@@ -183,11 +198,11 @@ test('manual submission saves compact minute times and applies penalties to the 
     input.value = value;
     input.dispatch('input');
     input.dispatch('keydown', { key: 'Enter' });
-    assert.equal(app.run('recentSolves.at(-1).baseTimeMs'), timeMs);
-    assert.equal(app.run('recentSolves.at(-1).result'), result);
+    assert.equal(app.run('history.getRecentSolves().at(-1).baseTimeMs'), timeMs);
+    assert.equal(app.run('history.getRecentSolves().at(-1).result'), result);
     assert.equal(input.value, '', 'ready for the next manual entry');
   }
-  assert.equal(app.run('formatHistoryValue(recentSolves.at(-1))'), '1:22.00 +2');
+  assert.equal(app.run('formatHistoryValue(history.getRecentSolves().at(-1))'), '1:22.00 +2');
 });
 
 test('time display carries rounded hundredths into the next minute', () => {
@@ -218,7 +233,7 @@ test('hide-time preference defaults off and survives toggling and reloading', ()
 for (const input of ['keyboard', 'touch']) {
   test(input + ': hidden solve time keeps inspection visible and reveals the correct result on stop', () => {
     const app = createApp({ 'bcube-timer-hide-time': 'true' });
-    app.run('beginInspection()');
+    app.run('timer.beginInspection()');
     app.advance(1000);
     app.frame();
     assert.equal(app.element('timerDisplay').value, '14');
@@ -228,15 +243,15 @@ for (const input of ['keyboard', 'touch']) {
     app.holdReady(100);
     if (input === 'keyboard') app.window.dispatch('keyup', { key: ' ', code: 'Space', target });
     else target.dispatch('pointerup', { pointerType: 'touch' });
-    assert.equal(app.run('state'), 'solving');
+    assert.equal(app.run('timer.getPhase()'), 'solving');
     assert.equal(app.element('timerDisplay').value, '...');
     app.advance(81234);
     app.frame();
     assert.equal(app.element('timerDisplay').value, '...', 'elapsed digits stay hidden');
     if (input === 'keyboard') app.window.dispatch('keydown', { key: 'a', code: 'KeyA', target });
     else target.dispatch('pointerdown', { pointerType: 'touch' });
-    assert.equal(app.run('state'), 'ready');
-    assert.equal(app.run('recentSolves.at(-1).baseTimeMs'), 81234);
+    assert.equal(app.run('timer.getPhase()'), 'ready');
+    assert.equal(app.run('history.getRecentSolves().at(-1).baseTimeMs'), 81234);
     assert.equal(app.element('timerDisplay').value, '1:21.23');
     app.run('resetSession()');
     assert.equal(app.element('timerDisplay').value, '0.00');
@@ -245,7 +260,7 @@ for (const input of ['keyboard', 'touch']) {
 
 test('live solve time remains visible when hiding is disabled', () => {
   const app = createApp();
-  app.run('beginSolve()');
+  app.run('timer.beginSolve()');
   assert.equal(app.element('timerDisplay').value, '0.00');
   app.advance(81234);
   app.frame();
@@ -265,16 +280,16 @@ for (const input of ['keyboard', 'touch']) {
         const release = () => input === 'keyboard'
           ? app.window.dispatch('keyup', { key: ' ', code: 'Space', target })
           : target.dispatch('pointerup', { pointerType: 'touch' });
-        if (inspection) { press(); release(); assert.equal(app.run('state'), 'inspecting'); }
+        if (inspection) { press(); release(); assert.equal(app.run('timer.getPhase()'), 'inspecting'); }
         press();
-        assert.notEqual(app.run('state'), 'solving');
+        assert.notEqual(app.run('timer.getPhase()'), 'solving');
         app.holdReady(delayed ? 300 : 100);
         release();
-        assert.equal(app.run('state'), 'solving');
+        assert.equal(app.run('timer.getPhase()'), 'solving');
         app.advance(1234);
         app.window.dispatch('keydown', { key: 'a', code: 'KeyA', target });
-        assert.equal(app.run('state'), 'ready');
-        assert.equal(app.run('recentSolves.at(-1).baseTimeMs'), 1234);
+        assert.equal(app.run('timer.getPhase()'), 'ready');
+        assert.equal(app.run('history.getRecentSolves().at(-1).baseTimeMs'), 1234);
       });
     }
   }
@@ -288,26 +303,26 @@ test('mobile supporting panels share hold, release, cancellation, and pointer ow
   const document = app.run('document');
   const touch = { target: surface, pointerType: 'touch', pointerId: 5 };
   document.dispatch('pointerdown', touch);
-  assert.equal(app.run('state'), 'holding');
+  assert.equal(app.run('timer.getPhase()'), 'holding');
   document.dispatch('pointercancel', { ...touch, pointerId: 6 });
-  assert.equal(app.run('state'), 'holding');
+  assert.equal(app.run('timer.getPhase()'), 'holding');
   document.dispatch('pointercancel', touch);
-  assert.equal(app.run('state'), 'ready');
+  assert.equal(app.run('timer.getPhase()'), 'ready');
   document.dispatch('pointerdown', touch);
   app.holdReady();
   document.dispatch('pointerup', touch);
-  assert.equal(app.run('state'), 'solving');
+  assert.equal(app.run('timer.getPhase()'), 'solving');
 });
 
 test('touching any control stops a solve and suppresses its follow-up click', () => {
   const app = createApp();
-  app.run('beginSolve()');
+  app.run('timer.beginSolve()');
   app.advance(1234);
   const target = app.element('menuToggle');
   let prevented = 0;
   app.window.dispatch('pointerdown', { target, pointerType: 'touch', preventDefault() { prevented++; } });
-  assert.equal(app.run('state'), 'ready');
-  assert.equal(app.run('recentSolves.at(-1).baseTimeMs'), 1234);
+  assert.equal(app.run('timer.getPhase()'), 'ready');
+  assert.equal(app.run('history.getRecentSolves().at(-1).baseTimeMs'), 1234);
   app.window.dispatch('click', { target, preventDefault() { prevented++; } });
   assert.equal(prevented, 2);
   app.advance(701);
@@ -321,17 +336,18 @@ test('early release cancels a delayed start; inspection timeout still records DN
   app.run('holdToStartEnabled=true;inspectionEnabled=false');
   app.window.dispatch('keydown', { key: ' ', code: 'Space', target });
   app.window.dispatch('keyup', { key: ' ', code: 'Space', target });
-  assert.equal(app.run('state'), 'ready');
-  app.run('inspectionEnabled=true;beginInspection()');
+  assert.equal(app.run('timer.getPhase()'), 'ready');
+  app.run('inspectionEnabled=true;timer.beginInspection()');
   app.advance(15000); app.frame();
-  assert.equal(app.run('state'), 'readyToSolve');
+  assert.equal(app.run('timer.getPhase()'), 'readyToSolve');
   app.run('recordInspectionDnf()');
-  assert.equal(app.run('recentSolves.at(-1).result'), 'dnf');
+  assert.equal(app.run('history.getRecentSolves().at(-1).result'), 'dnf');
 });
 
 test('post-solve cooldown does not cancel native releases on dialog or menu buttons', () => {
   const app = createApp();
-  app.run('lastSolveStoppedAt=performance.now();justStoppedPointer=true');
+  app.run('timer.beginSolve()');
+  app.window.dispatch('pointerdown', { pointerType: 'touch' });
   for (const target of ['copySolveScramble', 'closeSolveDetails', 'confirmClearHistory', 'action-dnf']) {
     let prevented = false;
     app.window.dispatch('pointerup', {
@@ -344,11 +360,14 @@ test('post-solve cooldown does not cancel native releases on dialog or menu butt
 
 test('touching a timer action does not cancel an in-progress hold', () => {
   const app = createApp();
-  app.run('holdTimeoutId=123;isHoldReady=false');
+  app.run('inspectionEnabled=false;holdToStartEnabled=true');
+  app.window.dispatch('keydown', { code: 'Space' });
   const button = app.element('action-dnf');
   button.closest = () => button;
   app.element('timerPanel').dispatch('pointerup', { target: button, pointerType: 'touch' });
-  assert.equal(app.run('holdTimeoutId'), 123);
+  app.holdReady();
+  app.window.dispatch('keyup', { code: 'Space' });
+  assert.equal(app.run('timer.getPhase()'), 'solving');
 });
 
 test('confirmation touch fallback handles one tap once and preserves keyboard clicks', () => {
@@ -376,10 +395,10 @@ test('clear confirmation cancel preserves solves and confirm clears only the cur
   app.element('clearHistory').dispatch('click');
   assert.equal(app.element('clearHistoryDialog').open, true);
   app.element('cancelClearHistory').dispatch('click');
-  assert.equal(app.run('recentSolves.length'), 1);
+  assert.equal(app.run('history.getRecentSolves().length'), 1);
   app.element('clearHistory').dispatch('click');
   app.element('confirmClearHistory').dispatch('click');
-  assert.equal(app.run('recentSolves.length'), 0);
+  assert.equal(app.run('history.getRecentSolves().length'), 0);
   assert.equal(app.element('clearHistoryDialog').open, false);
   assert.equal(app.storage.get('bcube-timer-history'), '[]');
   assert.equal(JSON.parse(app.storage.get('bcube-timer-history-222')).length, 1);
@@ -415,17 +434,17 @@ for (const holdEnabled of [false, true]) {
     panel.dispatch('pointerdown', { pointerType: 'touch' });
     nativeTouch();
     assert.equal(prevented, 1);
-    assert.equal(app.run('state'), 'holding');
+    assert.equal(app.run('timer.getPhase()'), 'holding');
     app.holdReady(holdEnabled ? 300 : 100);
     panel.dispatch('pointerup', { pointerType: 'touch' });
-    assert.equal(app.run('state'), 'solving');
+    assert.equal(app.run('timer.getPhase()'), 'solving');
     app.advance(12340);
     panel.dispatch('pointerdown', { pointerType: 'touch' });
     nativeTouch();
     assert.equal(prevented, 2);
-    assert.equal(app.run('state'), 'ready');
-    assert.equal(app.run('recentSolves.length'), 1);
-    assert.equal(app.run('recentSolves[0].baseTimeMs'), 12340);
+    assert.equal(app.run('timer.getPhase()'), 'ready');
+    assert.equal(app.run('history.getRecentSolves().length'), 1);
+    assert.equal(app.run('history.getRecentSolves()[0].baseTimeMs'), 12340);
   });
 }
 
@@ -447,12 +466,12 @@ test('loupe prevention leaves controls, manual input and multi-touch alone', () 
 
 test('penalties, revert, and trimmed averages retain their behavior', () => {
   const app = createApp();
-  app.run('recordSolve(10000); applySolveAction(String(lastSolveId), "plus2")');
-  assert.equal(app.run('getSolveValue(recentSolves.at(-1))'), 12000);
-  app.run('applySolveAction(String(lastSolveId), "dnf")');
-  assert.equal(app.run('getSolveValue(recentSolves.at(-1))'), null);
-  app.run('applySolveAction(String(lastSolveId), "reset")');
-  assert.equal(app.run('getSolveValue(recentSolves.at(-1))'), 10000);
+  app.run('recordSolve(10000); applySolveAction(String(history.getLastSolveId()), "plus2")');
+  assert.equal(app.run('getSolveValue(history.getRecentSolves().at(-1))'), 12000);
+  app.run('applySolveAction(String(history.getLastSolveId()), "dnf")');
+  assert.equal(app.run('getSolveValue(history.getRecentSolves().at(-1))'), null);
+  app.run('applySolveAction(String(history.getLastSolveId()), "reset")');
+  assert.equal(app.run('getSolveValue(history.getRecentSolves().at(-1))'), 10000);
   assert.equal(app.run('getTrimmedAverage([10000,11000,12000,13000,14000].map(baseTimeMs=>({baseTimeMs,timeMs:baseTimeMs,result:"ok"})),5).value'), 12000);
   assert.equal(app.run('getTrimmedAverage(Array.from({length:5},(_,i)=>({baseTimeMs:10000,timeMs:10000,result:i<2?"dnf":"ok"})),5).isDnf'), true);
 });
@@ -466,57 +485,74 @@ test('security policy disables embedding and unsafe inline handlers without bloc
   assert.doesNotMatch(headers['Content-Security-Policy'], /(?:default|worker)-src/);
 });
 
-function deferredScrambles(app) {
-  app.run(`scrambleQueues.clear(); scrambleRequestPromise = null; scrambleRequestEvent = null;
-    scrambleReady = false; window.generations = []; window.resolveScrambles = [];
-    getNewScramble = (event, background) => {
-      window.generations.push({ event, background });
-      return new Promise(resolve => window.resolveScrambles.push(resolve));
-    };`);
+const { createScrambles } = require('../assets/js/scrambles/controller.js');
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+
+function scrambleFixture(event = '333') {
+  const requests = [];
+  const timers = [];
+  const activeCodes = [];
+  const scrambleText = {};
+  const controller = createScrambles({
+    getCurrentEvent: () => event, canWarmUp: () => true,
+    loadClient: async () => ({
+      setActiveEvent: code => activeCodes.push(code),
+      randomScrambleForEvent: (code, { background }) =>
+        new Promise(resolve => requests.push({ code, background, resolve })),
+    }),
+    loadSavedScramble: () => '', saveScramble() {},
+    scrambleText, updateScrambleVisualization() {},
+    scheduleTimeout: callback => timers.push(callback),
+    performance, console: { debug() {}, error() {} },
+  });
+  return { controller, requests, timers, activeCodes, scrambleText };
 }
 
-test('repeated refreshes share a pending scramble instead of consuming discarded results', async () => {
-  const app = createApp();
-  deferredScrambles(app);
-  const first = app.run('generateScramble()');
-  const repeated = app.run('generateScramble()');
-  assert.equal(first, repeated);
-  assert.equal(app.run('window.generations.length'), 1);
-  app.run('window.resolveScrambles.shift()("R U2")');
+test('repeated refreshes share a pending scramble', async () => {
+  const { controller, requests, scrambleText } = scrambleFixture();
+  const first = controller.generate();
+  assert.equal(controller.generate(), first);
+  await nextTurn();
+  assert.equal(requests.length, 1);
+  requests[0].resolve('R U2');
   assert.equal(await first, true);
-  assert.equal(app.element('scrambleText').textContent, 'R U2');
-  // Only one refill follows consumption; another click did not discard that scramble.
-  assert.equal(app.run('window.generations.length'), 2);
+  assert.equal(scrambleText.textContent, 'R U2');
+  await nextTurn();
+  assert.equal(requests.length, 2);
 });
 
-test('restoring an event without a saved scramble preserves its in-flight request', async () => {
-  const app = createApp();
-  deferredScrambles(app);
-  const first = app.run('generateScramble()');
-  const restored = app.run('restoreScramble()');
-  assert.equal(first, restored);
-  app.run('window.resolveScrambles.shift()("F R2")');
-  assert.equal(await restored, true);
+test('restoring an event without a saved scramble shares its pending request', async () => {
+  const { controller, requests } = scrambleFixture();
+  const first = controller.generate();
+  assert.equal(controller.restore(), first);
+  await nextTurn();
+  assert.equal(requests.length, 1);
+  requests[0].resolve('F R2');
+  assert.equal(await first, true);
+  assert.equal(controller.getCurrentText(), 'F R2');
 });
 
-test('inactive events receive one background scramble while the active event fills five', async () => {
-  const app = createApp();
-  deferredScrambles(app);
-  app.run('prefetchScrambles("444", true)');
-  assert.equal(app.run('window.generations[0].background'), true);
-  app.run('window.resolveScrambles.shift()("Rw U2")');
-  await app.run('getScrambleQueue("444").pending');
-  app.run('prefetchScrambles("444", true)');
-  assert.equal(app.run('getScrambleQueue("444").items.length'), 1);
-  assert.equal(app.run('window.generations.length'), 1);
-  app.run('prefetchScrambles("333")');
-  for (let index = 0; index < 5; index++) {
-    assert.equal(app.run('window.generations[window.generations.length - 1].background'), false);
-    app.run('window.resolveScrambles.shift()("R U2")');
-    await app.run('getScrambleQueue("333").pending');
+test('warmup waits for the active queue and generates one scramble per inactive event', async () => {
+  const { controller, requests, timers } = scrambleFixture();
+  const displayed = controller.restore();
+  for (let i = 0; i < 6; i++) {
+    await nextTurn();
+    assert.equal(requests[i].background, false);
+    assert.equal(requests[i].code, '333');
+    requests[i].resolve('R U2');
   }
-  assert.equal(app.run('getScrambleQueue("333").items.length'), 5);
-  assert.equal(app.run('getScrambleQueue("333").pending'), null);
+  assert.equal(await displayed, true);
+  await nextTurn();
+  assert.equal(requests.length, 6);
+  timers.shift()();
+  await nextTurn();
+  assert.equal(requests[6].background, true);
+  requests[6].resolve('R U2');
+  await nextTurn();
+  timers.shift()();
+  await nextTurn();
+  assert.equal(requests[7].code, '222');
+  assert.equal(requests[7].background, true);
 });
 
 for (const input of ['keyboard', 'touch']) {
@@ -533,21 +569,21 @@ for (const input of ['keyboard', 'touch']) {
         : target.dispatch('pointerup', { pointerType: 'touch' });
       if (inspection) { press(); release(); }
       press(); app.tick(99); release();
-      assert.equal(app.run('state'), inspection ? 'inspecting' : 'ready');
-      assert.equal(app.run('holdTimeoutId'), null);
+      assert.equal(app.run('timer.getPhase()'), inspection ? 'inspecting' : 'ready');
+      assert.equal(app.pendingTimers(100), 0);
       press(); app.tick(100);
-      assert.notEqual(app.run('state'), 'solving', 'Timer waits for release');
-      release(); assert.equal(app.run('state'), 'solving');
+      assert.notEqual(app.run('timer.getPhase()'), 'solving', 'Timer waits for release');
+      release(); assert.equal(app.run('timer.getPhase()'), 'solving');
       app.advance(1234);
       app.window.dispatch('keydown', { key: 'a', code: 'KeyA', target });
-      assert.equal(app.run('recentSolves.at(-1).baseTimeMs'), 1234);
+      assert.equal(app.run('history.getRecentSolves().at(-1).baseTimeMs'), 1234);
       // Preserve the existing touch cooldown, then check the next solve's quick-tap guard.
       app.advance(601);
       if (inspection) { press(); release(); }
       press(); app.tick(99); release();
-      assert.equal(app.run('state'), inspection ? 'inspecting' : 'ready');
+      assert.equal(app.run('timer.getPhase()'), inspection ? 'inspecting' : 'ready');
       press(); app.tick(100); release();
-      assert.equal(app.run('state'), 'solving');
+      assert.equal(app.run('timer.getPhase()'), 'solving');
     });
   }
 }
@@ -557,27 +593,27 @@ test('Alt+Z deletes the current solve and persists the same change as Delete', (
   app.run('recordSolve(10000);recordSolve(12000)');
   app.window.dispatch('keydown', { key: 'z', code: 'KeyZ', altKey: true, target: app.element('timerPanel') });
   assert.equal(app.element('deleteSolveDialog').open, true);
-  assert.equal(app.run('recentSolves.length'), 2, 'Confirmation does not delete immediately');
+  assert.equal(app.run('history.getRecentSolves().length'), 2, 'Confirmation does not delete immediately');
   assert.match(app.element('deleteSolveMessage').textContent, /12\.00/);
   app.element('confirmDeleteSolve').dispatch('click');
-  assert.equal(app.run('recentSolves.length'), 1);
-  assert.equal(app.run('recentSolves[0].baseTimeMs'), 10000);
-  assert.equal(app.run('lastSolveId'), null);
+  assert.equal(app.run('history.getRecentSolves().length'), 1);
+  assert.equal(app.run('history.getRecentSolves()[0].baseTimeMs'), 10000);
+  assert.equal(app.run('history.getLastSolveId()'), null);
   assert.equal(JSON.parse(app.storage.get('bcube-timer-history')).length, 1);
   assert.equal(app.run('document.activeElement'), app.element('timerPanel'));
   app.window.dispatch('keydown', { key: 'z', code: 'KeyZ', altKey: true, repeat: true, target: app.element('timerPanel') });
-  assert.equal(app.run('recentSolves.length'), 1);
+  assert.equal(app.run('history.getRecentSolves().length'), 1);
 });
 
 test('Alt+Z deletes the selected solve when its details are open', () => {
   const app = createApp();
-  app.run('recordSolve(10000);recordSolve(12000);showSolveDetails(String(recentSolves[0].id))');
+  app.run('recordSolve(10000);recordSolve(12000);showSolveDetails(String(history.getRecentSolves()[0].id))');
   app.window.dispatch('keydown', { key: 'z', code: 'KeyZ', altKey: true, target: app.element('solveDetails') });
-  assert.equal(app.run('recentSolves.length'), 2);
+  assert.equal(app.run('history.getRecentSolves().length'), 2);
   assert.equal(app.element('deleteSolveDialog').open, true);
   app.element('confirmDeleteSolve').dispatch('click');
-  assert.equal(app.run('recentSolves.length'), 1);
-  assert.equal(app.run('recentSolves[0].baseTimeMs'), 12000);
+  assert.equal(app.run('history.getRecentSolves().length'), 1);
+  assert.equal(app.run('history.getRecentSolves()[0].baseTimeMs'), 12000);
   assert.equal(app.element('solveDetails').open, false);
 });
 
@@ -589,14 +625,14 @@ test('delete shortcut ignores editing, confirmation dialogs, repeats and extra m
     const event = { key: 'z', code: 'KeyZ', altKey: true, target };
     if (scenario === 'editing') target.closest = () => target;
     if (scenario === 'confirmation') app.element('clearHistoryDialog').open = true;
-    if (scenario === 'inspection') app.run('state="inspecting"');
+    if (scenario === 'inspection') app.run('timer.beginInspection()');
     if (scenario === 'repeat') event.repeat = true;
     if (scenario === 'ctrl') event.ctrlKey = true;
     if (scenario === 'shift') event.shiftKey = true;
     if (scenario === 'meta') event.metaKey = true;
     if (scenario === 'no-alt') event.altKey = false;
     app.window.dispatch('keydown', event);
-    assert.equal(app.run('recentSolves.length'), 1, scenario);
+    assert.equal(app.run('history.getRecentSolves().length'), 1, scenario);
   }
 });
 
@@ -605,7 +641,7 @@ test('Ctrl+1/2/3 penalty shortcuts retain their behavior alongside Alt+Z', () =>
   app.run('recordSolve(12000)');
   for (const [key, result] of [['2', '+2'], ['1', 'ok'], ['3', 'dnf']]) {
     app.window.dispatch('keydown', { key, ctrlKey: true, target: app.element('timerPanel') });
-    assert.equal(app.run('recentSolves[0].result'), result);
+    assert.equal(app.run('history.getRecentSolves()[0].result'), result);
   }
 });
 
@@ -618,9 +654,9 @@ test('Alt+Z confirmation supports Cancel and dismissal without changing saved so
     assert.equal(app.run('document.activeElement'), app.element('confirmDeleteSolve'));
     if (cancel === 'button') app.element('cancelDeleteSolve').dispatch('click');
     else app.element('deleteSolveDialog').close();
-    assert.equal(app.run('recentSolves.length'), 1);
+    assert.equal(app.run('history.getRecentSolves().length'), 1);
     assert.equal(app.storage.get('bcube-timer-history'), saved);
-    assert.equal(app.run('pendingDeleteSolve'), null);
+    assert.equal(app.element('deleteSolveDialog').open, false);
   }
 });
 
@@ -632,12 +668,12 @@ test('delete confirmation owns keyboard input and does not retarget an event', (
   for (const event of [{ key: ' ', code: 'Space' }, { key: 'd', altKey: true }, { key: '3', ctrlKey: true }, { key: 'z', code: 'KeyZ', altKey: true, repeat: true }]) {
     app.window.dispatch('keydown', { target, ...event });
   }
-  assert.equal(app.run('state'), 'ready');
+  assert.equal(app.run('timer.getPhase()'), 'ready');
   assert.equal(app.element('clearHistoryDialog').open, false);
-  assert.equal(app.run('recentSolves[0].result'), 'ok');
+  assert.equal(app.run('history.getRecentSolves()[0].result'), 'ok');
   app.run('currentEvent="222"');
   app.element('confirmDeleteSolve').dispatch('click');
-  assert.equal(app.run('recentSolves.length'), 1);
+  assert.equal(app.run('history.getRecentSolves().length'), 1);
 });
 
 test('a delayed close event cannot clear a reopened delete confirmation', () => {
@@ -648,16 +684,19 @@ test('a delayed close event cannot clear a reopened delete confirmation', () => 
   app.element('cancelDeleteSolve').dispatch('click');
   app.window.dispatch('keydown', shortcut);
   app.element('deleteSolveDialog').dispatch('close');
-  assert.notEqual(app.run('pendingDeleteSolve'), null);
+  assert.equal(app.element('deleteSolveDialog').open, true);
   app.element('confirmDeleteSolve').dispatch('click');
-  assert.equal(app.run('recentSolves.length'), 0);
+  assert.equal(app.run('history.getRecentSolves().length'), 0);
 });
 
 
 function seedStats(app, seconds) {
-  app.run('recentSolves=' + JSON.stringify(seconds.map((seconds, index) => ({
-    id: String(index), baseTimeMs: seconds * 1000, result: 'ok', scramble: 'R U' + (index % 2 ? '2' : ''),
-  }))) + '; renderStats()');
+  const event = app.element('eventSelect');
+  const key = event.value === '333' ? 'bcube-timer-history' : 'bcube-timer-history-' + event.value;
+  app.storage.set(key, JSON.stringify(seconds.map((duration, index) => ({
+    id: String(index), baseTimeMs: duration * 1000, result: 'ok', scramble: 'R U' + (index % 2 ? '2' : ''),
+  }))));
+  app.element('eventSelect').dispatch('change');
 }
 
 test('Best Single opens the existing details for the fastest penalized solve', () => {
@@ -667,7 +706,7 @@ test('Best Single opens the existing details for the fastest penalized solve', (
   app.run('applySolveAction("2", "plus2")');
   app.element('stat-bestSingle').dispatch('click');
   assert.equal(app.element('solveDetails').open, true);
-  assert.equal(app.run('selectedSolveId'), '1');
+  assert.equal(app.run('dialogs.getSelectedSolveId()'), '1');
   assert.equal(app.element('solveDetailTime').textContent, '11.00');
   assert.equal(app.element('solveDetailScramble').textContent, 'R U2');
 });
@@ -709,13 +748,13 @@ test('Best Ao5 opens its winning window, retains earliest ties, and tracks edits
   assert.match(app.element('averageDetailsText').textContent, /13.00 \+2/);
   app.element('averageDetails').close();
   seedStats(app, [10, 10, 10, 10, 10, 10]);
-  assert.equal(app.run('getBestAverage(recentSolves,5).solves[0].id'), '0');
+  assert.equal(app.run('getBestAverage(history.getRecentSolves(),5).solves[0].id'), '0');
 });
 
 test('averages trim two distinct ties and handle +2, one DNF, and multiple DNFs', () => {
   const app = createApp();
   seedStats(app, [10, 10, 10, 10, 10]);
-  assert.deepEqual(Array.from(app.run('getTrimmedAverage(recentSolves,5).excludedIndices')), [0, 4]);
+  assert.deepEqual(Array.from(app.run('getTrimmedAverage(history.getRecentSolves(),5).excludedIndices')), [0, 4]);
   app.run('applySolveAction("0","plus2"); applySolveAction("4","dnf")');
   app.element('stat-avg5').dispatch('click');
   const lines = app.element('averageDetailsText').textContent.split('\n');
@@ -735,11 +774,11 @@ test('averages trim two distinct ties and handle +2, one DNF, and multiple DNFs'
 test('stats follow event changes and recover availability after a timed solve or clear', () => {
   const app = createApp();
   seedStats(app, [10, 11, 12, 13, 14]);
-  app.run('beginSolve()');
+  app.run('timer.beginSolve()');
   assert.equal(app.element('stat-avg5').disabled, true);
   assert.equal(app.element('stat-avg12').disabled, true);
   app.advance(10000);
-  app.run('finishSolve()');
+  app.run('timer.finishSolve()');
   assert.equal(app.element('stat-avg5').disabled, false);
   assert.equal(app.element('stat-avg12').disabled, true);
   app.element('eventSelect').value = '222';
@@ -757,15 +796,15 @@ test('stats follow event changes and recover availability after a timed solve or
 
 test('average dialog owns timer and penalty shortcuts without changing solves', () => {
   const app = createApp();
-  seedStats(app, [10, 11, 12, 13, 14]);
-  app.run('lastSolveId="4"');
+  seedStats(app, [10, 11, 12, 13]);
+  app.run('recordSolve(14000)');
   app.element('stat-avg5').dispatch('click');
   for (const event of [{ key:' ', code:'Space' }, { key:'z', altKey:true }, { key:'d', altKey:true }, { key:'3', ctrlKey:true }]) {
     app.window.dispatch('keydown', { target: app.element('averageDetails'), ...event });
   }
-  assert.equal(app.run('state'), 'ready');
-  assert.equal(app.run('recentSolves.length'), 5);
-  assert.equal(app.run('recentSolves[4].result'), 'ok');
+  assert.equal(app.run('timer.getPhase()'), 'ready');
+  assert.equal(app.run('history.getRecentSolves().length'), 5);
+  assert.equal(app.run('history.getRecentSolves()[4].result'), 'ok');
   assert.equal(app.element('clearHistoryDialog').open, false);
   assert.equal(app.element('deleteSolveDialog').open, false);
 });
@@ -783,7 +822,7 @@ test('average copy supports the Clipboard API, fallback, and failure feedback', 
   app.element('copyAverageDetails').dispatch('click');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(app.element('copyAverageStatus').textContent, 'Average copied.');
-  assert.equal(app.run('scrambleCopyFallbackText'), null);
+  assert.equal(app.element('copyAverageDetails'), app.run('document.activeElement'));
   app.run('document.execCommand=()=>false');
   app.element('copyAverageDetails').dispatch('click');
   await new Promise(resolve => setImmediate(resolve));
@@ -798,7 +837,7 @@ for (const size of [25, 50, 100]) {
     assert.equal(app.element('stat-avg' + size).disabled, true);
     assert.equal(app.element('avg' + size).textContent, '--');
     seedStats(app, [999, ...Array.from({length:size}, (_,i) => i+1)]);
-    const average = app.run('getTrimmedAverage(recentSolves,' + size + ')');
+    const average = app.run('getTrimmedAverage(history.getRecentSolves(),' + size + ')');
     assert.equal(average.value, (size+1)*500);
     assert.equal(average.solves[0].id, '1', 'older solve excluded from the window');
     assert.equal(average.excludedIndices.length, Math.ceil(size*0.05)*2);
@@ -809,7 +848,7 @@ for (const size of [25, 50, 100]) {
     assert.equal(lines.filter(line => line.startsWith('(')).length, Math.ceil(size*0.05)*2);
     assert.equal(lines.some(line => line.includes('16:39.00')), false);
     app.element('averageDetails').close();
-    app.run('beginSolve()');
+    app.run('timer.beginSolve()');
     assert.equal(app.element('stat-avg' + size).disabled, true);
     app.run('resetSession()');
     app.element('clearHistory').dispatch('click');
@@ -822,15 +861,15 @@ for (const size of [25, 50, 100]) {
     const app = createApp();
     seedStats(app, Array.from({length:size}, () => 10));
     const trim = Math.ceil(size*0.05);
-    const original = app.run('getTrimmedAverage(recentSolves,' + size + ')');
+    const original = app.run('getTrimmedAverage(history.getRecentSolves(),' + size + ')');
     assert.equal(new Set(original.excludedIndices).size, trim*2);
     assert.deepEqual(Array.from(original.excludedIndices), [...Array.from({length:trim},(_,i)=>i), ...Array.from({length:trim},(_,i)=>size-trim+i)]);
-    app.run('recentSolves[0].result="+2";renderStats()');
-    assert.equal(app.run('getTrimmedAverage(recentSolves,' + size + ').value'), 10000, '+2 is ranked before exclusions');
-    for (let i=0;i<trim;i++) app.run('recentSolves[' + (size-1-i) + '].result="dnf"');
+    app.run('applySolveAction("0", "plus2")');
+    assert.equal(app.run('getTrimmedAverage(history.getRecentSolves(),' + size + ').value'), 10000, '+2 is ranked before exclusions');
+    for (let i=0;i<trim;i++) app.run('applySolveAction("' + (size-1-i) + '", "dnf")');
     app.run('renderStats()');
-    assert.equal(app.run('getTrimmedAverage(recentSolves,' + size + ').isDnf'), false);
-    app.run('recentSolves[' + (size-1-trim) + '].result="dnf";renderStats()');
+    assert.equal(app.run('getTrimmedAverage(history.getRecentSolves(),' + size + ').isDnf'), false);
+    app.run('applySolveAction("' + (size-1-trim) + '", "dnf")');
     assert.equal(app.element('avg' + size).textContent, 'DNF');
     assert.equal(app.element('stat-avg' + size).disabled, false);
   });
@@ -844,45 +883,89 @@ test('unchanged history refreshes preserve record buttons during asynchronous sa
   assert.equal(app.element('solveList').children[0], item);
 });
 
+test('history stays busy until the refresh following the final write completes', async () => {
+  const { createHistory } = require('../assets/js/history/controller.js');
+  let finishRefresh;
+  let writeCommitted = false;
+  const snapshot = () => ({ latest: [], page: [], count: 0, validCount: 0, total: 0 });
+  const store = {
+    async migrate() {},
+    async append() { writeCommitted = true; },
+    async snapshot() {
+      if (writeCommitted) {
+        await new Promise(resolve => { finishRefresh = resolve; });
+      }
+      return snapshot();
+    },
+  };
+  let advertisedSaving;
+  const history = createHistory({
+    usesIndexedHistory: true,
+    getStorage: () => ({ getItem: () => null }),
+    loadStore: async () => ({ openHistoryStore: async () => store }),
+    getCurrentEvent: () => '333',
+    eventStorageKey: () => 'bcube-timer-history',
+    historyMessage() {},
+    renderStats() {},
+    renderHistory() {},
+    syncStatisticButtons() {},
+    syncSolveActionAvailability() {},
+    onSavingChanged: saving => { advertisedSaving = saving; },
+    console,
+  });
+  history.start();
+  await nextTurn();
+  assert.equal(history.isSaving(), false);
+  history.appendToVisibleHistory({ id: 'solve', baseTimeMs: 12340, result: 'ok' });
+  await nextTurn();
+  assert.equal(writeCommitted, true);
+  assert.equal(typeof finishRefresh, 'function');
+  assert.equal(history.isSaving(), true);
+  assert.equal(advertisedSaving, true);
+  finishRefresh();
+  await nextTurn();
+  assert.equal(history.isSaving(), false);
+  assert.equal(advertisedSaving, false);
+});
+
 test('3x3 OH has independent saved history, statistics and selection', () => {
   const regular = Array.from({ length: 5 }, (_, i) => ({ id: 'regular-' + i, baseTimeMs: 10000 + i * 1000, result: 'ok', scramble: 'R U2 F2' }));
   const oh = Array.from({ length: 5 }, (_, i) => ({ id: 'oh-' + i, baseTimeMs: 20000 + i * 1000, result: 'ok', scramble: "F R U2 R'" }));
   const app = createApp({ 'bcube-timer-event': '333oh', 'bcube-timer-history': JSON.stringify(regular),
-    'bcube-timer-history-333oh': JSON.stringify(oh) });
+    'bcube-timer-history-333oh': JSON.stringify(oh), 'bcube-timer-scramble-333oh': 'R U2 F2' });
   assert.equal(app.run('currentEvent'), '333oh');
   assert.equal(app.element('eventSelect').value, '333oh');
   assert.equal(app.element('avg5').textContent, '22.00');
-  assert.equal(app.run('recentSolves[0].tag'), '3x3 OH');
+  assert.equal(app.run('history.getRecentSolves()[0].tag'), '3x3 OH');
   assert.notEqual(app.run("eventStorageKey('333oh')"), app.run("eventStorageKey('333')"));
-  app.run("scramble = ['R', 'U2', 'F2']; recordSolve(15000)");
+  app.run("recordSolve(15000)");
   assert.equal(JSON.parse(app.storage.get('bcube-timer-history')).length, 5);
   assert.equal(JSON.parse(app.storage.get('bcube-timer-history-333oh')).length, 6);
-  app.run("updateScrambleVisualization('333oh', 'R U2 F2');showSolveDetails(String(lastSolveId))");
-  assert.equal(app.run("scrambleVisualization.getAttribute('event')"), '333');
+  app.run("updateScrambleVisualization('333oh', 'R U2 F2');showSolveDetails(String(history.getLastSolveId()))");
+  assert.equal(app.element('scrambleVisualization').getAttribute('event'), '333');
   assert.equal(app.element('solveDetailDrawing').children[0].getAttribute('event'), '333');
   app.element('solveDetails').close();
   const restored = createApp(Object.fromEntries(app.storage));
   assert.equal(restored.run('currentEvent'), '333oh');
-  assert.equal(restored.run('recentSolves.length'), 6);
+  assert.equal(restored.run('history.getRecentSolves().length'), 6);
   app.element('eventSelect').value = '333'; app.element('eventSelect').dispatch('change');
-  assert.equal(app.run('recentSolves.length'), 5);
+  assert.equal(app.run('history.getRecentSolves().length'), 5);
   assert.equal(app.element('avg5').textContent, '12.00');
   app.element('eventSelect').value = '333oh'; app.element('eventSelect').dispatch('change');
   app.element('clearHistory').dispatch('click'); app.element('confirmClearHistory').dispatch('click');
-  assert.equal(app.run('recentSolves.length'), 0);
+  assert.equal(app.run('history.getRecentSolves().length'), 0);
   assert.equal(JSON.parse(app.storage.get('bcube-timer-history')).length, 5);
 });
 
-test('3x3 OH uses and validates the ordinary 3x3 engine without sending a new worker code', async () => {
-  const app = createApp();
-  app.run(`currentEvent='333oh';tnoodleScramblerPromise=null;
-    window.engineCalls=[];window.activeCodes=[];window.samples=['INVALID', "R U2 F2"];
-    loadExternalModule=async()=>({
-      setActiveEvent:code=>window.activeCodes.push(code),
-      randomScrambleForEvent:async(code,options)=>{window.engineCalls.push({code,background:options.background});return window.samples.shift();}
-    });`);
-  assert.equal(await app.run("getNewScramble('333oh')"), 'R U2 F2');
-  assert.deepEqual(JSON.parse(app.run('JSON.stringify(window.engineCalls)')), [{ code: '333', background: false }, { code: '333', background: false }]);
-  assert.equal(app.run('window.activeCodes.every(code=>code==="333")'), true);
-  assert.notEqual(app.run("getScrambleQueue('333oh')"), app.run("getScrambleQueue('333')"));
+test('3x3 OH uses the ordinary 3x3 engine and rejects invalid moves', async () => {
+  const { controller, requests, activeCodes } = scrambleFixture('333oh');
+  const generated = controller.generate();
+  await nextTurn();
+  requests[0].resolve('INVALID');
+  await nextTurn();
+  requests[1].resolve('R U2 F2');
+  assert.equal(await generated, true);
+  assert.equal(controller.getCurrentText(), 'R U2 F2');
+  assert.deepEqual(requests.slice(0, 2).map(request => request.code), ['333', '333']);
+  assert.ok(activeCodes.every(code => code === '333'));
 });

@@ -6,13 +6,14 @@ installation is required: deploy the project root as static files over HTTPS.
 ## Files
 
 - `manifest.webmanifest`: BTime identity, `/` start URL and scope, standalone display,
-  default theme/background `#f3f4f6`, and ordinary/maskable icons.
+  default theme/background `#eeede8`, and ordinary/maskable icons.
 - `sw.js`: versioned shell/static caches, network-first HTML with a four-second timeout,
   cache-first static assets, atomic installation, and old-cache cleanup on activation.
 - `assets/js/pwa.js`: install prompt, iOS instructions, offline readiness, waiting-worker
-  notice, and explicit update acceptance. It observes the existing timer state and
-  never reloads a running solve or inspection.
-- `assets/js/app.js`: loads the offline TNoodle worker client and maintains scramble queues.
+  notice, and explicit update acceptance. The app supplies the timer phase and
+  history save status to decide when an update can be accepted.
+- `assets/js/app.js`: starts the application and connects the PWA, timer, and history.
+- `assets/js/scrambles/controller.js`: loads the offline worker client and maintains event queues.
 - `assets/js/tnoodle-client.mjs` and `tnoodle-worker.mjs`: worker lifecycle and TNoodle generation.
 - `index.html`: root manifest link, menu controls, update notice, and PWA script.
 - `assets/css/style.css`: small theme-aware install/update styles and menu scrolling.
@@ -92,7 +93,8 @@ service-worker updates do not clear them.
 5. Cache-first assets intentionally remain at the installed version until activation.
    Forgetting the version bump can leave stale CSS/JavaScript. Network-first HTML can
    also reference a newer shell; avoid incompatible HTML/JS changes across releases
-   without an update test.
+   without an update test. Both application script URLs remain in the HTML so a
+   previous worker can still serve and start its cached installation/update UI.
 
 ## Testing checklist
 
@@ -103,7 +105,7 @@ service-worker updates do not clear them.
 - Application → Manifest: name BTime, start URL `/`, standalone display, no errors,
   correct 192/512 icon previews. Inspect the maskable icon's safe zone.
 - Application → Service Workers: `/sw.js` scope `/`, activated and controlling the page.
-- Cache Storage: shell contains HTML, CSS, both application scripts, logo/icons,
+- Cache Storage: shell contains HTML, CSS, application modules, logo/icons,
   entries/inventory JSON, and every module in the inventory.
 - Settings shows **Offline ready** after the initial online install completes.
 - In a Chromium browser, use **Install BTime** when the browser fires

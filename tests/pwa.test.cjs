@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const origin = 'https://btime.site';
-const version = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').match(/const CACHE_VERSION = '([^']+)'/)[1];
+const version = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').match(/const CACHE_VERSION = (['"])([^'"]+)\1/)[2];
 const shellCache = 'btime-' + version + '-shell';
 
 function workerHarness() {
@@ -98,6 +98,20 @@ test('installation precaches the complete local app and vendor graph', async () 
   assert.ok(bucket.has(origin + '/assets/js/pwa.js'));
   assert.ok(bucket.has(origin + '/assets/js/tnoodle-client.mjs'));
   assert.ok(bucket.has(origin + '/assets/js/tnoodle-worker.mjs'));
+  // Follow the application imports so newly extracted modules work on first offline load.
+  const pending = ['/assets/js/app.js'];
+  const checked = new Set();
+  while (pending.length) {
+    const modulePath = pending.pop();
+    if (checked.has(modulePath)) continue;
+    checked.add(modulePath);
+    assert.ok(bucket.has(origin + modulePath), `Missing precache entry for ${modulePath}`);
+    const source = fs.readFileSync(path.join(root, modulePath), 'utf8');
+    for (const [, specifier] of source.matchAll(/(?:from\s*|import\(\s*)['"]([^'"]+)['"]/g)) {
+      const importedPath = new URL(specifier, origin + modulePath).pathname;
+      if (importedPath.startsWith('/assets/js/')) pending.push(importedPath);
+    }
+  }
   const inventory = JSON.parse(fs.readFileSync(path.join(root, 'assets/vendor/inventory.json')));
   for (const item of inventory) assert.ok(bucket.has(origin + item.path));
   assert.equal(worker.skipped(), false);
