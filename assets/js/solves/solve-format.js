@@ -1,5 +1,5 @@
-import { formatTime } from './time.js';
-import { getSolveValue } from './statistics.js';
+import { formatTime } from './solve-time.js';
+import { getSolveValue } from './solve-statistics.js';
 
 export function formatHistoryValue(entry) {
   if (!entry || entry.result === 'dnf') {

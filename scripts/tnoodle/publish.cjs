@@ -19,7 +19,7 @@ const inventoryFile = path.join(root, 'assets/vendor/inventory.json');
 const inventory = JSON.parse(fs.readFileSync(inventoryFile, 'utf8')).filter(item => item.path !== previous && item.path !== entries.tnoodleTables);
 inventory.push({ path: engine, source: 'TNoodle-LIB 0.20.0; scripts/tnoodle/upstream.json', sha256 },
   { path: tablePath, source: 'TNoodle-LIB 0.20.0 precomputed 4x4 tables; scripts/tnoodle/src/main/java/btime/ExportTables.java', sha256: tableHash });
-const workerFile = path.join(root, 'assets/js/tnoodle-worker.mjs');
+const workerFile = path.join(root, 'assets/js/scrambles/tnoodle-worker.mjs');
 const worker = fs.readFileSync(workerFile, 'utf8');
 if (!previous || !entries.tnoodleTables || !worker.includes(previous) || !worker.includes(entries.tnoodleTables)) throw Error('Worker does not match the previous engine entry');
 fs.writeFileSync(path.join(root, engine), content);
@@ -27,7 +27,7 @@ fs.writeFileSync(path.join(root, tablePath), tableContent);
 fs.writeFileSync(workerFile, worker.replace(previous, engine).replace(entries.tnoodleTables, tablePath));
 entries.tnoodle = engine;
 entries.tnoodleTables = tablePath;
-entries.scramble = '/assets/js/tnoodle-client.mjs';
+entries.scramble = '/assets/js/scrambles/tnoodle-client.mjs';
 fs.writeFileSync(entriesFile, JSON.stringify(entries, null, 2) + '\n');
 fs.writeFileSync(inventoryFile, JSON.stringify(inventory, null, 2) + '\n');
-console.log('Published', engine, Buffer.byteLength(content) + tableContent.length, 'bytes including 4x4 tables. Bump CACHE_VERSION before deploying.');
+console.log('Published', engine, Buffer.byteLength(content) + tableContent.length, 'bytes including 4x4 tables.');

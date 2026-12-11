@@ -76,7 +76,7 @@ const origin = process.env.BTIME_TEST_ORIGIN || 'http://127.0.0.1:4173';
     assert.equal(await page.locator('#clearHistoryDialog').evaluate((element) => element.open), false);
     assert.equal(await page.locator('.solve-record-button').count(), 0);
     await page.waitForFunction(async () => {
-      const { openHistoryStore } = await import('/assets/js/history-store.js');
+      const { openHistoryStore } = await import('/assets/js/history/solve-history-store.js');
       const store = await openHistoryStore();
       try { return (await store.snapshot('333')).count === 0; }
       finally { store.close(); }

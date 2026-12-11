@@ -36,12 +36,15 @@ function expectedAverage(solves, size) {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const ready = () => page.waitForFunction(() => document.body.dataset.historySaving === 'false' && !document.getElementById('stat-bestSingle').disabled);
-    async function verify() {
+    async function verify(loadedCount = Math.min(50, entries.length)) {
       await ready();
       for (const size of sizes) assert.equal(await page.locator('#avg' + size).textContent(), expectedAverage(entries, size).text, 'Ao' + size);
-      assert.equal(await page.locator('.solve-record-button').count(), Math.min(50, entries.length));
+      const renderedCount = await page.locator('.solve-record-button').count();
+      assert.ok(renderedCount > 0 && renderedCount <= Math.min(loadedCount, 50));
+      assert.equal(await page.locator('#historyRange').textContent(),
+        `${entries.length - loadedCount + 1}–${entries.length} of ${entries.length}`);
       const data = await page.evaluate(async () => {
-        const { openHistoryStore } = await import('/assets/js/history-store.js'); const store = await openHistoryStore();
+        const { openHistoryStore } = await import('/assets/js/history/solve-history-store.js'); const store = await openHistoryStore();
         try { const snapshot = await store.snapshot('333'); return { count: snapshot.count, latest: snapshot.latest.map(solve => solve.id) }; }
         finally { store.close(); }
       });
@@ -69,33 +72,64 @@ function expectedAverage(solves, size) {
       await page.setViewportSize({ width, height });
       const layout = await page.evaluate(() => {
         const box = id => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
-        return { pageHeight: document.documentElement.scrollHeight, pageWidth: document.documentElement.scrollWidth,
+        return { pageWidth: document.documentElement.scrollWidth,
           averages: [25,50,100].map(size => box('stat-avg' + size)), timer: box('timerPanel'), display: box('timerDisplay') };
       });
-      assert.ok(layout.pageWidth <= width + 1 && layout.pageHeight <= height + 1, 'Viewport overflow: ' + JSON.stringify({ width, height, ...layout }));
+      assert.ok(layout.pageWidth <= width + 1, 'Horizontal overflow: ' + JSON.stringify({ width, height, ...layout }));
       assert.ok(layout.averages.every(box => Math.abs(box.top - layout.averages[0].top) < 1), 'new averages stay side by side');
-      assert.ok(layout.averages.every(box => box.left >= 0 && box.right <= width));
+      assert.ok(layout.averages.every(box => box.left >= 0 && box.right <= width && box.bottom <= height),
+        'Averages are visible with the timer before scrolling to history');
       assert.ok(layout.display.top >= layout.timer.top && layout.display.bottom <= layout.timer.bottom);
       console.log(engine + ': ' + width + 'x' + height + ' layout passed');
     }
     await page.setViewportSize({ width: 390, height: 664 });
     const range = (from, to) => from + String.fromCharCode(8211) + to + ' of 120';
     assert.equal(await page.locator('#historyRange').textContent(), range(71,120));
-    await page.locator('#olderHistory').tap(); await page.waitForFunction(text => document.getElementById('historyRange').textContent === text, range(21,70));
-    await page.locator('#olderHistory:enabled').waitFor(); await page.locator('#olderHistory').tap();
-    await page.waitForFunction(text => document.getElementById('historyRange').textContent === text, range(1,20));
-    await page.locator('#newerHistory:enabled').waitFor(); await page.locator('#newerHistory').tap();
-    await page.waitForFunction(text => document.getElementById('historyRange').textContent === text, range(21,70));
-    await page.locator('#newerHistory:enabled').waitFor(); await page.locator('#newerHistory').tap();
-    await page.waitForFunction(text => document.getElementById('historyRange').textContent === text, range(71,120));
-    await page.locator('[data-solve-id="extended-85"]').tap(); await page.locator('.solve-detail-actions [data-action="plus2"]').tap();
-    entries[85].result = '+2'; await verify();
-    await page.locator('[data-solve-id="extended-85"]').tap(); await page.locator('.solve-detail-actions [data-action="delete"]').tap();
-    entries.splice(85,1); await verify();
+    const list = page.locator('#solveList');
+    async function scrollToOlderSolves(expectedRange) {
+      const previousBottom = await list.evaluate(element => {
+        element.scrollTop = element.scrollHeight;
+        return element.scrollTop;
+      });
+      await page.waitForFunction(text => document.getElementById('historyRange').textContent === text, expectedRange, { timeout: 3000 });
+      assert.equal(await list.evaluate(element => element.scrollTop), previousBottom);
+    }
+    await scrollToOlderSolves(range(21,120));
+    await page.evaluate(() => {
+      const originalGetAll = IDBIndex.prototype.getAll;
+      window.restoreHistoryRead = () => { IDBIndex.prototype.getAll = originalGetAll; };
+      IDBIndex.prototype.getAll = function(query, count) {
+        if (this.name === 'byNewest' && query.lowerOpen) throw new DOMException('History read failed', 'InvalidStateError');
+        return originalGetAll.call(this, query, count);
+      };
+    });
+    await list.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await page.locator('#retryHistory').waitFor({ state: 'visible' });
+    assert.ok(await page.locator('.solve-record-button').count() < 50);
+    await page.evaluate(() => window.restoreHistoryRead());
+    await page.locator('#retryHistory').tap();
+    await page.waitForFunction(text => document.getElementById('historyRange').textContent === text, range(1,120));
+    assert.ok(await page.locator('.solve-record-button').count() < 50);
+    await list.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await page.locator('[data-solve-id="extended-0"]').waitFor();
+    await list.evaluate(element => {
+      element.scrollTop = 114 * parseFloat(getComputedStyle(element).getPropertyValue('--solve-row-height')) + 2;
+    });
+    await page.locator('[data-solve-id="extended-5"]').tap(); await page.locator('.solve-detail-actions [data-action="plus2"]').tap();
+    entries[5].result = '+2'; await verify(120);
+    await page.locator('[data-solve-id="extended-5"]').tap(); await page.locator('.solve-detail-actions [data-action="delete"]').tap();
+    entries.splice(5,1); await verify(119);
     await page.locator('#menuToggle').tap(); await page.locator('#manualTimeToggle').check(); await page.locator('#menuToggle').tap();
+    const topVisibleSolve = () => list.evaluate(element => {
+      const top = element.getBoundingClientRect().top;
+      return [...element.querySelectorAll('.solve-record-button')]
+        .find(button => button.getBoundingClientRect().bottom > top + 1)?.dataset.solveId;
+    });
+    const anchor = await topVisibleSolve();
     await page.locator('#timerDisplay').fill('12.34'); await page.locator('#timerDisplay').press('Enter'); await ready();
-    const appended = await page.evaluate(async () => { const { openHistoryStore } = await import('/assets/js/history-store.js'); const store = await openHistoryStore(); try { return (await store.snapshot('333')).latest.at(-1); } finally { store.close(); } });
-    entries.push(appended); await verify();
+    const appended = await page.evaluate(async () => { const { openHistoryStore } = await import('/assets/js/history/solve-history-store.js'); const store = await openHistoryStore(); try { return (await store.snapshot('333')).latest.at(-1); } finally { store.close(); } });
+    entries.push(appended); await verify(120);
+    assert.equal(await topVisibleSolve(), anchor, 'A new solve preserves the visible history anchor');
     await page.selectOption('#eventSelect','222'); await ready(); assert.equal(await page.locator('#stat-avg100').isDisabled(),true);
     await page.locator('#timerDisplay').fill('8.00'); await page.locator('#timerDisplay').press('Enter'); await ready();
     assert.equal(await page.locator('#stat-avg100').isEnabled(),true);
@@ -105,14 +139,14 @@ function expectedAverage(solves, size) {
     await page.selectOption('#eventSelect','333'); await verify();
     for (let i=0;i<6;i++) {
       const entry = entries[entries.length-1-i]; entry.result = 'dnf';
-      await page.evaluate(async id => { const { openHistoryStore } = await import('/assets/js/history-store.js'); const store = await openHistoryStore(); try { await store.change('333',id,'dnf'); } finally { store.close(); } }, entry.id);
+      await page.evaluate(async id => { const { openHistoryStore } = await import('/assets/js/history/solve-history-store.js'); const store = await openHistoryStore(); try { await store.change('333',id,'dnf'); } finally { store.close(); } }, entry.id);
       if (i === 4 || i === 5) {
         await page.reload({waitUntil:'domcontentloaded'}); await verify(); await breakdown(100);
         assert.equal(await page.locator('#avg100').textContent() === 'DNF', i === 5, 'Ao100 discards at most five DNFs');
       }
     }
     assert.deepEqual(errors, []);
-    console.log(engine + ': larger-average windows, exclusions, copy/focus, paging, append/edit/delete, event boundaries, clear and DNF thresholds passed');
+    console.log(engine + ': larger-average windows, exclusions, copy/focus, scroll-to-load, retry, append/edit/delete, event boundaries, clear and DNF thresholds passed');
     await context.close();
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

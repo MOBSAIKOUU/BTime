@@ -13,10 +13,6 @@ const origin = process.env.BTIME_TEST_ORIGIN || 'http://127.0.0.1:4173';
   });
   try {
     const context = await browser.newContext({ viewport: { width: 393, height: 852 } });
-    // Optional web fonts are outside this offline engine test; use a deterministic stylesheet.
-    await context.route('https://fonts.googleapis.com/**', route => route.fulfill({
-      status: 200, contentType: 'text/css', body: '/* System fonts for engine tests. */',
-    }));
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -25,18 +21,8 @@ const origin = process.env.BTIME_TEST_ORIGIN || 'http://127.0.0.1:4173';
     await page.waitForFunction(() => document.getElementById('offlineStatus').textContent.includes('Offline ready'), null, { timeout: 60000 });
     await page.waitForFunction(() => document.getElementById('scrambleText').textContent.trim() &&
       !document.getElementById('scrambleText').textContent.startsWith('Generating'), null, { timeout: 60000 });
-    await page.evaluate(async () => {
+    await page.evaluate(() => {
       localStorage.setItem('btime-test-saved-history', 'preserve me');
-      // Fonts are optional and outside this test. Seed a local CSS response so WebKit
-      // does not report an unrelated third-party font-fetch failure after going offline.
-      const fonts = await caches.open('btime-fonts-v1');
-      for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
-        if (new URL(link.href).hostname === 'fonts.googleapis.com') {
-          await fonts.put(link.href, new Response('/* System fonts for offline engine tests. */', {
-            headers: { 'Content-Type': 'text/css' },
-          }));
-        }
-      }
     });
     errors.length = 0; // Check errors from the offline reload and generation below.
     await context.setOffline(true);
@@ -51,7 +37,7 @@ const origin = process.env.BTIME_TEST_ORIGIN || 'http://127.0.0.1:4173';
         try {
           const start = performance.now();
           // This module is shared with the app, so requests use its existing worker.
-          const { randomScrambleForEvent } = await import('/assets/js/tnoodle-client.mjs');
+          const { randomScrambleForEvent } = await import('/assets/js/scrambles/tnoodle-client.mjs');
           const scramble = await randomScrambleForEvent(event);
           return { event, scramble,
             ticks, milliseconds: Math.round(performance.now() - start) };

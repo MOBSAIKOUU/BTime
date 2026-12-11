@@ -3,7 +3,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = path.resolve(__dirname, '..');
+const projectRoot = path.resolve(__dirname, '..');
+const root = process.argv.includes('--dist') ? path.join(projectRoot, 'dist') : projectRoot;
 const port = Number(process.env.PORT) || 4173;
 const contentTypes = {
   '.html': 'text/html',
@@ -19,7 +20,7 @@ const contentTypes = {
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
 };
-const hostingConfig = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+const hostingConfig = JSON.parse(fs.readFileSync(path.join(projectRoot, 'vercel.json'), 'utf8'));
 const securityHeaders = hostingConfig.headers[0].headers;
 
 function serveFile(request, response) {

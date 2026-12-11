@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'assets/js/app.js'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'assets/js/start-timer-app.js'), 'utf8');
 
 // Execute the complete application with deterministic browser/clock substitutes.
 // External scrambler modules remain pending; no network or packages are required.
@@ -39,9 +39,27 @@ function createApp(saved = {}, storageBlocked = false) {
       const event = { type, target: this, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}, ...options };
       for (const callback of this.listeners.get(type) || []) callback(event);
     }
-    append(...children) { this.children.push(...children); }
-    appendChild(child) { this.children.push(child); }
-    replaceChildren(...children) { this.children = children; }
+    get firstElementChild() { return this.children[0] || null; }
+    get nextElementSibling() {
+      return this.parentElement?.children[this.parentElement.children.indexOf(this) + 1] || null;
+    }
+    append(...children) { for (const child of children) this.appendChild(child); }
+    appendChild(child) { this.insertBefore(child, null); }
+    insertBefore(child, next) {
+      child.parentElement?.removeChild(child);
+      const index = next ? this.children.indexOf(next) : this.children.length;
+      this.children.splice(index, 0, child);
+      child.parentElement = this;
+    }
+    removeChild(child) {
+      this.children.splice(this.children.indexOf(child), 1);
+      child.parentElement = null;
+    }
+    replaceChildren(...children) {
+      for (const child of this.children) child.parentElement = null;
+      this.children = [];
+      this.append(...children);
+    }
     replaceWith(replacement) { if (replacement.id) elements.set(replacement.id, replacement); }
     remove() {}
     setAttribute(name, value) { this.attributes.set(name, value); }
@@ -101,8 +119,8 @@ function createApp(saved = {}, storageBlocked = false) {
   });
   const { bindConfirmationAction } = require('../assets/js/ui/confirmation-tap.js');
   context.bindConfirmationAction = (button, action) => bindConfirmationAction(button, action, context.performance);
-  Object.assign(context, require('../assets/js/domain/statistics.js'),
-    require('../assets/js/domain/time.js'), require('../assets/js/domain/solves.js'));
+  Object.assign(context, require('../assets/js/solves/solve-statistics.js'),
+    require('../assets/js/solves/solve-time.js'), require('../assets/js/solves/solve-records.js'));
   context.loadAppModule = require;
   vm.runInContext(entry.replace(/import\('(?:https:|\/assets\/)[^']+'\)/g, 'loadExternalModule()'), context);
   return {
@@ -485,7 +503,7 @@ test('security policy disables embedding and unsafe inline handlers without bloc
   assert.doesNotMatch(headers['Content-Security-Policy'], /(?:default|worker)-src/);
 });
 
-const { createScrambles } = require('../assets/js/scrambles/controller.js');
+const { createScrambles } = require('../assets/js/scrambles/scramble-queue.js');
 const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 
 function scrambleFixture(event = '333') {
@@ -883,8 +901,26 @@ test('unchanged history refreshes preserve record buttons during asynchronous sa
   assert.equal(app.element('solveList').children[0], item);
 });
 
+test('scrolling appends older solves from the localStorage fallback', () => {
+  const history = Array.from({ length: 63 }, (_, index) => ({
+    id: String(index), baseTimeMs: 10000 + index, result: 'ok', scramble: 'R U2 F2',
+  }));
+  const app = createApp({ 'bcube-timer-history': JSON.stringify(history) });
+  const list = app.element('solveList');
+  assert.equal(list.children.length, 50);
+  const newest = list.children[0];
+  list.clientHeight = 200;
+  list.scrollHeight = 2000;
+  list.scrollTop = 1750;
+  list.dispatch('scroll');
+  assert.equal(list.children.length, 63);
+  assert.equal(list.children[0], newest);
+  assert.equal(list.scrollTop, 1750);
+  assert.equal(list.children.at(-1).children[0].dataset.solveId, '0');
+});
+
 test('history stays busy until the refresh following the final write completes', async () => {
-  const { createHistory } = require('../assets/js/history/controller.js');
+  const { createHistory } = require('../assets/js/history/solve-history.js');
   let finishRefresh;
   let writeCommitted = false;
   const snapshot = () => ({ latest: [], page: [], count: 0, validCount: 0, total: 0 });

@@ -16,7 +16,7 @@ class FakeWorker {
 }
 async function client() {
   global.Worker = FakeWorker;
-  const url = pathToFileURL(path.resolve(__dirname, '../assets/js/tnoodle-client.mjs'));
+  const url = pathToFileURL(path.resolve(__dirname, '../assets/js/scrambles/tnoodle-client.mjs'));
   url.search = '?test=' + ++clients;
   const module = await import(url.href);
   return Object.assign(module.randomScrambleForEvent, { setActiveEvent: module.setActiveEvent });

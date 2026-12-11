@@ -14,10 +14,12 @@ function workerHarness() {
   let offline = false;
   let requests = 0;
   let skipped = false;
+  const deployedResponses = new Map();
   const key = (request) => new URL(typeof request === 'string' ? request : request.url, origin).href;
   const fetch = async (request) => {
     requests++;
     if (offline) throw Error('Offline');
+    if (deployedResponses.has(key(request))) return deployedResponses.get(key(request)).clone();
     const file = path.join(root, decodeURIComponent(new URL(key(request)).pathname === '/' ? '/index.html' : new URL(key(request)).pathname));
     if (!fs.existsSync(file)) return new Response('Not found', { status: 404 });
     return new Response(fs.readFileSync(file), { headers: { 'Content-Type': file.endsWith('.html') ? 'text/html' : 'application/javascript' } });
@@ -50,6 +52,7 @@ function workerHarness() {
   });
   return {
     buckets, caches, listeners,
+    deployResponse(url, response) { deployedResponses.set(key(url), response); },
     setOffline() { offline = true; }, count: () => requests, skipped: () => skipped,
     lifecycle(name) { let pending; listeners.get(name)({ waitUntil: (promise) => { pending = promise; } }); return pending; },
     request(url, mode = 'cors') {
@@ -95,11 +98,11 @@ test('installation precaches the complete local app and vendor graph', async () 
   await worker.lifecycle('install');
   const bucket = worker.buckets.get(shellCache);
   assert.ok(bucket.has(origin + '/index.html'));
-  assert.ok(bucket.has(origin + '/assets/js/pwa.js'));
-  assert.ok(bucket.has(origin + '/assets/js/tnoodle-client.mjs'));
-  assert.ok(bucket.has(origin + '/assets/js/tnoodle-worker.mjs'));
+  assert.ok(bucket.has(origin + '/assets/js/offline/install-and-updates.js'));
+  assert.ok(bucket.has(origin + '/assets/js/scrambles/tnoodle-client.mjs'));
+  assert.ok(bucket.has(origin + '/assets/js/scrambles/tnoodle-worker.mjs'));
   // Follow the application imports so newly extracted modules work on first offline load.
-  const pending = ['/assets/js/app.js'];
+  const pending = ['/assets/js/start-timer-app.js'];
   const checked = new Set();
   while (pending.length) {
     const modulePath = pending.pop();
@@ -125,13 +128,40 @@ test('HTML falls back offline and static libraries are served without network re
   assert.equal(await html.text(), fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
   const guide = await worker.request('/guide.html', 'navigate');
   assert.equal(await guide.text(), fs.readFileSync(path.join(root, 'guide.html'), 'utf8'));
-  const contentStyle = await worker.request('/assets/css/content.css');
-  assert.equal(await contentStyle.text(), fs.readFileSync(path.join(root, 'assets/css/content.css'), 'utf8'));
+  const contentStyle = await worker.request('/assets/css/timer-guide.css');
+  assert.equal(await contentStyle.text(), fs.readFileSync(path.join(root, 'assets/css/timer-guide.css'), 'utf8'));
   const count = worker.count();
-  const { scramble } = JSON.parse(fs.readFileSync(path.join(root, 'assets/vendor/entries.json')));
-  const library = await worker.request(scramble);
+  const { drawing } = JSON.parse(fs.readFileSync(path.join(root, 'assets/vendor/entries.json')));
+  const library = await worker.request(drawing);
   assert.equal(library.status, 200);
   assert.equal(worker.count(), count);
+});
+
+test('a controlled launch keeps its installed HTML and app files together until update activation', async () => {
+  const worker = workerHarness();
+  await worker.lifecycle('install');
+  const installedHtml = await worker.request('/', 'navigate');
+  worker.deployResponse('/', new Response('<html>New release</html>', {
+    headers: { 'Content-Type': 'text/html' },
+  }));
+  const relaunched = await worker.request('/?source=homescreen', 'navigate');
+  const refreshed = await worker.request('/', 'navigate');
+  assert.equal(await relaunched.text(), await installedHtml.text());
+  assert.match(await refreshed.text(), /id="timerPanel"/);
+});
+
+test('an unknown page uses the server response without polluting the app shell', async () => {
+  const worker = workerHarness();
+  await worker.lifecycle('install');
+  assert.equal(worker.request('/missing.html', 'navigate'), undefined);
+});
+
+test('a failed install removes its incomplete cache and preserves the active release', async () => {
+  const worker = workerHarness();
+  await worker.caches.open('btime-previous-shell');
+  worker.deployResponse('/assets/vendor/entries.json', new Response('Unavailable', { status: 503 }));
+  await assert.rejects(worker.lifecycle('install'));
+  assert.deepEqual([...worker.buckets.keys()], ['btime-previous-shell']);
 });
 
 test('activation removes only outdated BTime caches', async () => {
@@ -140,7 +170,7 @@ test('activation removes only outdated BTime caches', async () => {
   await worker.lifecycle('activate');
   assert.equal(worker.buckets.has('btime-old-shell'), false);
   assert.ok(worker.buckets.has('another-app'));
-  assert.ok(worker.buckets.has('btime-fonts-v1'));
+  assert.equal(worker.buckets.has('btime-fonts-v1'), false);
 });
 
 test('analytics and service-worker requests bypass the static cache', () => {

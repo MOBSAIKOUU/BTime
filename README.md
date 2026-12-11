@@ -22,7 +22,7 @@ App (PWA).
 - Separate solve histories for each event, with saved scrambles and solve details.
 - Best Single, Best Ao5, current Ao5/Ao12/Ao25/Ao50/Ao100, and Mean statistics.
 - Copyable scramble and average breakdowns, plus +2, DNF, revert, and delete actions.
-- Persistent browser storage and history pages of 50 solves, with no fixed solve-count cap.
+- Persistent browser storage and scrollable history, with no fixed solve-count cap.
 - Customizable color palettes, including Fern and Milk Stick signature themes.
 - Installable desktop/mobile app experience with offline support and controlled updates.
 
@@ -134,10 +134,10 @@ scrambles use **localStorage**. Existing histories from the earlier localStorage
 format migrate automatically, separately for each event.
 
 There is no fixed number of saved solves. Browser storage quota and device space
-are the practical limits. The interface displays 50 records per page, with
-**Newer** and **Older** navigation below the list. Indexed statistics and bounded
-rendering keep the full archive out of the visible list. Only the latest 100 solves
-are loaded for current averages, alongside the selected history page.
+are the practical limits. The Solves list starts with the latest 50 records
+and reads ahead by 50 as you approach the end of the loaded list. The browser
+renders the visible rows plus a small buffer, so long scrolls keep the DOM small.
+Current averages use only the latest 100 solves.
 
 History belongs to the current browser profile and site origin; automatic
 cross-device synchronization is not implemented. Clearing browser site data also
@@ -168,8 +168,8 @@ Palette selections are remembered between visits.
 
 Offline generation uses local workers and engine files, including precomputed 4x4
 tables. The initial online setup must finish before offline use is available.
-Scrambler initialization can take longer on the first use of an event. Optional
-Google Fonts have system-font fallbacks.
+Scrambler initialization can take longer on the first use of an event. The interface
+uses local system fonts online and offline.
 
 New app versions wait for you to accept **Update available, tap to refresh**.
 Update activation waits while the timer is busy or history writes are pending.
@@ -187,25 +187,28 @@ component. Runtime engine and drawing dependencies are bundled locally.
 | --- | --- |
 | `index.html` | Timer interface, settings, statistics, and dialogs |
 | `guide.html` | Static guide to controls, puzzles, averages, saved data, and offline use |
-| `assets/css/style.css` | Responsive layout and color palettes |
-| `assets/css/content.css` | Static guide styles |
-| `assets/js/app.js` | Startup, event changes, and coordination between features |
+| `assets/css/timer-app.css` | Responsive timing and history layout, controls, and dialogs |
+| `assets/css/color-palettes.css` | Appearance presets and palette-specific colors |
+| `assets/css/timer-guide.css` | Static guide styles |
+| `assets/js/start-timer-app.js` | Startup, event changes, and coordination between features |
 | `assets/js/timer/` | Clock, inspection, manual entry, and keyboard/touch input |
-| `assets/js/history/` | Active history, write queue, retry, paging, and history view |
+| `assets/js/history/` | Active history, write queue, retry, and scroll-to-load history |
 | `assets/js/statistics/` | Statistics panel and average details |
-| `assets/js/domain/` | Event codes, solve records, time formatting, and average rules |
+| `assets/js/puzzles/puzzle-events.js` | Supported puzzle events and their scramble mappings |
+| `assets/js/solves/` | Solve records, time formatting, and average rules |
 | `assets/js/scrambles/` | Scramble queues, warmups, and drawing integration |
 | `assets/js/settings/` and `assets/js/ui/` | Preferences, settings controls, solve dialogs, and clipboard |
-| `assets/js/history-store.js` | IndexedDB history, paging, and indexed statistics |
-| `assets/js/tnoodle-client.mjs` | Scramble worker management and requests |
-| `assets/js/tnoodle-worker.mjs` | TNoodle generation, validation, and 4x4 table loading |
-| `assets/js/pwa.js` | Installation, offline status, and update controls |
+| `assets/js/history/solve-history-store.js` | IndexedDB history, batched reads, and indexed statistics |
+| `assets/js/scrambles/tnoodle-client.mjs` | Scramble worker management and requests |
+| `assets/js/scrambles/tnoodle-worker.mjs` | TNoodle generation, validation, and 4x4 table loading |
+| `assets/js/offline/install-and-updates.js` | Installation, offline status, and update controls |
 | `assets/vendor/` | Compiled engine, puzzle tables, drawing modules, and inventory |
 | `assets/Images/` and `assets/icons/` | Branding, favicons, and installation icons |
 | `sw.js` | App and vendor caching for offline use |
 | `manifest.webmanifest` | Installed-app name, icons, display mode, and startup colors |
 | `scripts/tnoodle/` | Source and build tools for the offline TNoodle engine |
 | `scripts/serve.cjs` | Local static development server |
+| `scripts/build-static-site.cjs` | Creates a versioned static deployment in `dist/` |
 | `scripts/vendor-offline.cjs` | Optional dependency snapshot maintenance |
 | `tests/` | Timing, statistics, storage, browser, and offline checks |
 | `vercel.json` | Hosting headers and MIME/cache configuration |
@@ -243,6 +246,7 @@ Optional browser checks:
 | Command | Coverage |
 | --- | --- |
 | `node tests/browser-pwa.cjs` | Chromium offline use, drawings, installation checks, and updates |
+| `node tests/release-update-browser.cjs` | CSS-only production build update, offline reload, and saved history |
 | `node tests/webkit-mobile.cjs` | WebKit touch controls, dialogs, and mobile layout |
 | `node tests/stats-browser.cjs` | Interactive statistics and copyable breakdowns |
 | `node tests/extended-stats-browser.cjs` | Ao25/Ao50/Ao100 windows, copy, edits, and responsive layout |
@@ -259,20 +263,16 @@ script supports them. See [PWA.md](PWA.md) and the
 
 ## Deployment and cache updates
 
-Deploy the repository root as a static site over HTTPS. The project includes
-Vercel configuration, and the canonical production address is
-**https://www.btime.site/**. Application imports and the PWA currently expect root
-hosting.
+Vercel runs `node scripts/build-static-site.cjs` and publishes `dist/` at
+**https://www.btime.site/**. On another static host, run the same build and deploy
+the entire output at the domain root over HTTPS. Preview the built result with
+`node scripts/serve.cjs --dist`.
 
-When releasing changes to HTML, CSS, JavaScript, the manifest, or cached assets:
-
-1. Bump `CACHE_VERSION` in `sw.js` once for the release.
-2. Deploy the complete site, including every required vendor inventory file.
-3. Check the app online, then test an offline reload and the update prompt.
-
-Documentation-only changes do not require an app-cache version bump. Existing
-clients may still request older vendor filenames, so retain those assets during
-releases that change dependency hashes.
+The build derives the worker version and application asset URLs from deployed
+files. HTML, CSS, JavaScript, or offline dependency changes produce a new release
+automatically. The installed worker serves one release until the next release
+finishes downloading and the user accepts the update. See [PWA.md](PWA.md) for
+the offline behavior and release checks.
 
 ### Search indexing
 

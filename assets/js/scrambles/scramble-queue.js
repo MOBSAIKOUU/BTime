@@ -1,4 +1,4 @@
-import { EVENTS, getEventLabel, getScrambleEventCode } from '../domain/events.js';
+import { EVENTS, getEventLabel, getScrambleEventCode } from '../puzzles/puzzle-events.js';
 
 const CUBE_EVENTS = new Set(['222', '333', '444', '555', '666', '777']);
 const VALID_MOVE_REGEX = /^(?:[URFDLB]w?|[2-6][URFDLB]w?|[urfdlb])(?:2|')?$/;

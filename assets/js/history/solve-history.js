@@ -1,12 +1,13 @@
-import { AVERAGE_SIZES, getSolveValue, getTrimmedAverage } from '../domain/statistics.js';
-import { normalizeHistory } from '../domain/solves.js';
+import { AVERAGE_SIZES, getSolveValue, getTrimmedAverage } from '../solves/solve-statistics.js';
+import { normalizeHistory } from '../solves/solve-records.js';
 
-export const HISTORY_PAGE_SIZE = 50; // Display limit only; persisted history has no fixed cap.
+export const HISTORY_BATCH_SIZE = 50;
 const RECENT_SOLVE_LIMIT = Math.max(...AVERAGE_SIZES);
 
 export function createHistory({
   usesIndexedHistory, historyChannel, getStorage, loadStore, getCurrentEvent, getTimerPhase,
   eventStorageKey, writeStoredValue, normalizeScramble, console,
+  isBrowsingHistory = () => false,
   historyMessage, renderStats, renderHistory, syncStatisticButtons, syncSolveActionAvailability, onSavingChanged,
 }) {
   let historyStore = null;
@@ -18,12 +19,13 @@ export function createHistory({
   let historyFlushPromise = null;
   let historyNeedsRefresh = false;
   let historyRevision = 0;
-  let historyBefore = null;
-  let historyPageSolves = null;
-  let historyFallbackOffset = 0;
-  let historyPageLoading = false;
+  let oldestLoadedSequence = null;
+  let loadedHistory = null;
+  let fallbackHistoryLimit = HISTORY_BATCH_SIZE;
+  let olderHistoryRequest = null;
+  let olderHistoryFailed = false;
+  let scrollReset = 0;
   let lastSolveRecord = null;
-  const historyNewerAnchors = [];
   const pendingHistoryOperations = [];
   const migratedHistoryEvents = new Set();
   let recentSolves = usesIndexedHistory ? [] : loadHistory(getCurrentEvent());
@@ -44,16 +46,18 @@ export function createHistory({
     onSavingChanged(saving);
   }
 
-  function resetHistoryPage() {
-    historyBefore = null;
-    historyPageSolves = null;
-    historyFallbackOffset = 0;
-    historyNewerAnchors.length = 0;
+  function resetHistoryList() {
+    oldestLoadedSequence = null;
+    loadedHistory = null;
+    fallbackHistoryLimit = HISTORY_BATCH_SIZE;
+    olderHistoryRequest = null;
+    olderHistoryFailed = false;
+    scrollReset += 1;
   }
 
   function findSolve(id) {
     const matches = solve => String(solve?.id) === String(id);
-    return recentSolves.find(matches) || historyPageSolves?.find(matches) ||
+    return recentSolves.find(matches) || loadedHistory?.find(matches) ||
       (matches(lastSolveRecord) ? lastSolveRecord : null) ||
       (matches(historySnapshot?.bestSingle) ? historySnapshot.bestSingle : null) ||
       historySnapshot?.bestAvg5?.solves.find(matches);
@@ -67,17 +71,13 @@ export function createHistory({
 
   async function refreshStoredHistory(eventCode = getCurrentEvent()) {
     const revision = historyRevision;
-    const before = historyBefore;
+    const oldestSequence = oldestLoadedSequence;
     await migrateHistoryEvent(eventCode);
-    const snapshot = await historyStore.snapshot(eventCode, before);
+    const snapshot = await historyStore.snapshot(eventCode, oldestSequence);
     if (eventCode !== getCurrentEvent() || revision !== historyRevision || pendingHistoryOperations.length) return;
-    if (before !== null && !snapshot.page.length && snapshot.count) {
-      resetHistoryPage();
-      return refreshStoredHistory(eventCode);
-    }
     historySnapshot = snapshot;
     recentSolves = snapshot.latest;
-    historyPageSolves = before === null ? null : snapshot.page;
+    loadedHistory = oldestSequence === null ? null : snapshot.page;
     historyStatsPending = false;
     renderStats();
     renderHistory();
@@ -145,7 +145,7 @@ export function createHistory({
           historyNeedsRefresh = false;
           await refreshStoredHistory();
         } while (pendingHistoryOperations.length || historyNeedsRefresh);
-        historyMessage();
+        if (!olderHistoryFailed) historyMessage();
       } catch (error) {
         historyMessage('Could not save history. Keep this tab open and Retry after freeing browser storage.', true);
         console.error('Unable to save solve history.', error);
@@ -177,7 +177,9 @@ export function createHistory({
   }
 
   function appendToVisibleHistory(entry) {
-    resetHistoryPage();
+    if (!isBrowsingHistory()) resetHistoryList();
+    else if (loadedHistory) loadedHistory = [...loadedHistory, entry];
+    else if (!usesIndexedHistory) fallbackHistoryLimit += 1;
     recentSolves.push(entry);
     if (usesIndexedHistory) recentSolves = recentSolves.slice(-RECENT_SOLVE_LIMIT);
     lastSolveId = entry.id;
@@ -194,35 +196,44 @@ export function createHistory({
       for (const size of AVERAGE_SIZES) {
         historySnapshot['avg' + size] = size === 5 ? latestAverage : getTrimmedAverage(recentSolves, size);
       }
-      historySnapshot.pageOffset = 0;
-      historySnapshot.hasOlder = historySnapshot.count > HISTORY_PAGE_SIZE;
     }
     saveHistory({ type: 'append', entry });
   }
 
-  async function browseHistory(older) {
-    if (historyLoading || historyPageLoading || getTimerPhase() !== 'ready') return;
+  async function loadOlderSolves() {
+    const { visibleSolves, canLoadOlder } = getHistoryList();
+    if (!canLoadOlder || !visibleSolves.length) return;
     if (!usesIndexedHistory) {
-      historyFallbackOffset = Math.max(0, historyFallbackOffset + (older ? HISTORY_PAGE_SIZE : -HISTORY_PAGE_SIZE));
+      fallbackHistoryLimit += HISTORY_BATCH_SIZE;
       renderHistory();
       return;
     }
-    if (!historyStore || pendingHistoryOperations.length) return;
-    const page = historyPageSolves || recentSolves.slice(-HISTORY_PAGE_SIZE);
-    if (older) {
-      if (!historySnapshot?.hasOlder || !page.length) return;
-      historyNewerAnchors.push(historyBefore);
-      historyBefore = page[0].sequence;
-    } else {
-      if (!historyNewerAnchors.length) return;
-      historyBefore = historyNewerAnchors.pop();
+    if (!historyStore) return;
+
+    const eventCode = getCurrentEvent();
+    const revision = historyRevision;
+    const request = historyStore.readOlderSolves(eventCode, visibleSolves[0].sequence, HISTORY_BATCH_SIZE);
+    olderHistoryRequest = request;
+    try {
+      const older = await request;
+      if (revision !== historyRevision || eventCode !== getCurrentEvent()) return;
+      if (older.length) {
+        oldestLoadedSequence = older[0].sequence;
+        loadedHistory = [...older, ...visibleSolves];
+      } else {
+        await refreshStoredHistory(eventCode);
+      }
+    } catch (error) {
+      if (revision !== historyRevision || eventCode !== getCurrentEvent()) return;
+      olderHistoryFailed = true;
+      historyMessage('Could not load older solves. Select Retry to try again.', true);
+      console.error('Unable to load older solves.', error);
+    } finally {
+      if (olderHistoryRequest === request) {
+        olderHistoryRequest = null;
+        renderHistory();
+      }
     }
-    historyRevision += 1;
-    historyPageLoading = true;
-    renderHistory();
-    try { await refreshStoredHistory(); }
-    catch (error) { historyMessage('Could not load older solves. Please Retry.', true); }
-    finally { historyPageLoading = false; renderHistory(); }
   }
 
 
@@ -232,7 +243,7 @@ export function createHistory({
 
     if (action === 'delete') {
       recentSolves = recentSolves.filter(solve => String(solve.id) !== solveId);
-      if (historyPageSolves) historyPageSolves = historyPageSolves.filter(solve => String(solve.id) !== solveId);
+      if (loadedHistory) loadedHistory = loadedHistory.filter(solve => String(solve.id) !== solveId);
     } else if (action === 'dnf') {
       entry.result = 'dnf';
       entry.timeMs = null;
@@ -246,6 +257,13 @@ export function createHistory({
       return;
     }
 
+    if (action !== 'delete' && loadedHistory) {
+      const loadedEntry = loadedHistory.find(solve => String(solve.id) === solveId);
+      if (loadedEntry && loadedEntry !== entry) {
+        loadedEntry.result = entry.result;
+        loadedEntry.timeMs = entry.timeMs;
+      }
+    }
     if (action === 'delete' && String(lastSolveId) === solveId) {
       lastSolveId = null;
       syncSolveActionAvailability();
@@ -260,26 +278,18 @@ export function createHistory({
   }
 
 
-  function getPage() {
+  function getHistoryList() {
     const total = historySnapshot ? historySnapshot.count : recentSolves.length;
-    const offset = usesIndexedHistory ? historySnapshot?.pageOffset || 0 : historyFallbackOffset;
-    let visibleSolves;
-    if (usesIndexedHistory) {
-      visibleSolves = historyPageSolves || recentSolves.slice(-HISTORY_PAGE_SIZE);
-    } else {
-      const end = recentSolves.length - offset;
-      visibleSolves = recentSolves.slice(Math.max(0, end - HISTORY_PAGE_SIZE), end);
-    }
-    const busy = historyLoading || historyPageLoading || getTimerPhase() !== 'ready' || pendingHistoryOperations.length > 0;
-    const hasOlder = usesIndexedHistory ? Boolean(historySnapshot?.hasOlder) : offset + HISTORY_PAGE_SIZE < total;
-    const hasNewer = usesIndexedHistory ? historyNewerAnchors.length > 0 : offset !== 0;
-    return { total, offset, visibleSolves, historyLoading, busy, hasOlder, hasNewer };
+    const visibleSolves = loadedHistory || recentSolves.slice(-(usesIndexedHistory ? HISTORY_BATCH_SIZE : fallbackHistoryLimit));
+    const canLoadOlder = visibleSolves.length < total && !historyLoading && !olderHistoryRequest &&
+      !olderHistoryFailed && !historyFlushPromise && !pendingHistoryOperations.length && getTimerPhase() === 'ready';
+    return { total, visibleSolves, historyLoading, canLoadOlder, scrollReset };
   }
 
 
   function switchEvent() {
     historyRevision += 1;
-    resetHistoryPage();
+    resetHistoryList();
     historySnapshot = null;
     historyStatsPending = false;
     historyLoading = usesIndexedHistory;
@@ -304,9 +314,9 @@ export function createHistory({
     recentSolves = [];
     lastSolveId = null;
     lastSolveRecord = null;
-    resetHistoryPage();
+    resetHistoryList();
     if (historySnapshot) historySnapshot = { count: 0, validCount: 0, total: 0, latest: [],
-      bestSingle: null, bestAvg5: null, hasOlder: false, pageOffset: 0,
+      bestSingle: null, bestAvg5: null,
       ...Object.fromEntries(AVERAGE_SIZES.map(size => ['avg' + size, getTrimmedAverage([], size)])) };
     resetTimer();
     saveHistory({ type: 'clear' });
@@ -318,11 +328,16 @@ export function createHistory({
   function retry() {
     if (!usesIndexedHistory) { saveHistory(); return; }
     if (historyFlushPromise) return;
+    const retryOlderSolves = olderHistoryFailed;
+    const previousScrollReset = scrollReset;
+    olderHistoryFailed = false;
     historyStore?.close();
     historyStore = null;
     historyInitialization = null;
     migratedHistoryEvents.clear();
-    void flushHistoryOperations();
+    void flushHistoryOperations().then(() => {
+      if (retryOlderSolves && scrollReset === previousScrollReset) void loadOlderSolves();
+    });
   }
 
 
@@ -336,12 +351,14 @@ export function createHistory({
   function bindRefreshEvents(onVisible) {
     historyChannel?.addEventListener('message', event => {
       if (event.data?.eventCode === getCurrentEvent() && !historyLoading && getTimerPhase() === 'ready') {
+        historyRevision += 1;
         historyNeedsRefresh = true;
         void flushHistoryOperations();
       }
     });
     onVisible(() => {
       if (historyStore && !historyLoading && getTimerPhase() === 'ready') {
+        historyRevision += 1;
         historyNeedsRefresh = true;
         void flushHistoryOperations();
       }
@@ -349,8 +366,8 @@ export function createHistory({
   }
 
   return {
-    start, switchEvent, clearHistory, retry, bindRefreshEvents, browseHistory,
-    getPage, findSolve, changeSolve, appendToVisibleHistory,
+    start, switchEvent, clearHistory, retry, bindRefreshEvents, loadOlderSolves,
+    getHistoryList, findSolve, changeSolve, appendToVisibleHistory,
     isSaving: () => saving,
     isLoading: () => historyLoading,
     areStatsPending: () => historyStatsPending,

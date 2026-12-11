@@ -1,4 +1,4 @@
-import { getScrambleEventCode } from '../domain/events.js';
+import { getScrambleEventCode } from '../puzzles/puzzle-events.js';
 
 export function bindScrambleDrawing({ document, performance, console, loadDrawing, getCurrentEvent, getScrambleText, isScrambleReady }) {
   let scrambleVisualization = document.getElementById('scrambleVisualization');

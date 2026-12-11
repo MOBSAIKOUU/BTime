@@ -1,18 +1,19 @@
-import { createSettingsView } from './settings/view.js';
+import { createSettingsView } from './settings/settings-menu.js';
 import { createSolveDialogs } from './ui/solve-dialogs.js';
-import { createStatisticsView } from './statistics/view.js';
-import { startPwa } from './pwa.js';
+import { createStatisticsView } from './statistics/session-statistics.js';
+import { startPwa } from './offline/install-and-updates.js';
 import { bindClipboard } from './ui/clipboard.js';
-import { formatHistoryValue } from './domain/solve-format.js';
-import { generateSolveId } from './domain/solves.js';
-import { createHistoryView } from './history/view.js';
-import { createHistory } from './history/controller.js';
-import { createTimer } from './timer/controller.js';
-import { createScrambles } from './scrambles/controller.js';
-import { bindScrambleDrawing } from './scrambles/drawing.js';
+import { formatHistoryValue } from './solves/solve-format.js';
+import { generateSolveId } from './solves/solve-records.js';
+import { createHistoryView } from './history/solve-list.js';
+import { createHistory } from './history/solve-history.js';
+import { createTimer } from './timer/solve-timer.js';
+import { createScrambles } from './scrambles/scramble-queue.js';
+import { fitScrambleNotation } from './scrambles/fit-scramble-notation.js';
+import { bindScrambleDrawing } from './scrambles/scramble-drawing.js';
 import { createPreferences } from './settings/preferences.js';
-import { formatTime } from './domain/time.js';
-import { EVENTS, getEventLabel } from './domain/events.js';
+import { formatTime } from './solves/solve-time.js';
+import { EVENTS, getEventLabel } from './puzzles/puzzle-events.js';
 /**
  * @file BTime - Rubik's Cube Speedcubing Timer Application
  * @description Provides offline TNoodle scramble generation, 15s inspection,
@@ -21,6 +22,7 @@ import { EVENTS, getEventLabel } from './domain/events.js';
  */
 // Scramble & Visualizer Elements
 const scrambleText = document.getElementById('scrambleText');
+fitScrambleNotation(scrambleText, window);
 const newScrambleButton = document.getElementById('newScramble');
 
 // Timer Elements
@@ -72,7 +74,7 @@ const { updateScrambleVisualization } = drawing;
 const scrambles = createScrambles({
   getCurrentEvent: () => currentEvent,
   canWarmUp: () => !document.hidden && timer.getPhase() === 'ready',
-  loadClient: () => import('/assets/js/tnoodle-client.mjs'),
+  loadClient: () => import('./scrambles/tnoodle-client.mjs'),
   loadSavedScramble, saveScramble, scrambleText, updateScrambleVisualization,
   scheduleTimeout: (callback, delay) => window.setTimeout(callback, delay),
   performance, console,
@@ -149,13 +151,14 @@ function updatePwaAvailability() {
 const usesIndexedHistory = typeof indexedDB !== 'undefined';
 const historyChannel = usesIndexedHistory && typeof BroadcastChannel !== 'undefined'
   ? new BroadcastChannel('btime-history') : null;
-const historyView = createHistoryView({ document, getPage: () => history.getPage(), getTimerPhase: () => timer.getPhase() });
+const historyView = createHistoryView({ document, window, getHistoryList: () => history.getHistoryList(), getTimerPhase: () => timer.getPhase() });
 const { renderHistory, historyMessage } = historyView;
 const history = createHistory({
   usesIndexedHistory, historyChannel, getStorage: () => localStorage,
-  loadStore: () => import('/assets/js/history-store.js'),
+  loadStore: () => import('./history/solve-history-store.js'),
   getCurrentEvent: () => currentEvent, getTimerPhase: () => timer.getPhase(),
   eventStorageKey, writeStoredValue, normalizeScramble, console,
+  isBrowsingHistory: historyView.isBrowsing,
   historyMessage, renderStats: () => renderStats(), renderHistory,
   syncStatisticButtons: () => syncStatisticButtons(), syncSolveActionAvailability,
   onSavingChanged: saving => {

@@ -44,13 +44,14 @@ node publish.cjs
 
 Maven downloads the pinned compiler dependencies on the first build. `publish.cjs`
 writes a content-hashed engine file and updates the worker import, entry manifest
-and offline inventory, including precomputed 4x4 tables. Bump `CACHE_VERSION` in `sw.js` before releasing changes.
+and offline inventory, including precomputed 4x4 tables. The deployment build
+automatically versions the changed engine and inventory.
 The generated module is committed, so static hosting needs no Java or build step.
 Keep older hashed assets available for already-open clients during releases.
 
 ## Runtime
 
-`assets/js/tnoodle-client.mjs` manages up to two module workers and correlates
+`assets/js/scrambles/tnoodle-client.mjs` manages up to two module workers and correlates
 responses with requests. The active worker serves the selected puzzle; the background
 worker warms one spare scramble per inactive event after the active queue fills to five.
 Switching to an event promotes its warmed worker when possible. These scramble queues

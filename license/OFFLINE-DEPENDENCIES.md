@@ -17,7 +17,7 @@ Original module comments and embedded license notices remain in the files.
 Keep upstream licenses and notices with redistributed files, including the drawing
 library's existing GPL notice. The readable vendored module source is shipped with BTime.
 
-`node scripts/vendor-offline.cjs` refreshes the dependency snapshot when deliberately
-updating it; running or deploying BTime requires neither this command nor Node.
-After refreshing, review licenses, update the three import paths in `app.js` from
-`entries.json`, bump `CACHE_VERSION` in `sw.js`, and rerun the offline browser test.
+`node scripts/vendor-offline.cjs` refreshes the dependency snapshot. After
+refreshing, review the licenses, update the drawing import in
+`assets/js/start-timer-app.js` from `entries.json`, and rerun the offline browser
+test. The deployment build versions the updated files automatically.

@@ -1,4 +1,4 @@
-import { EVENTS } from '../domain/events.js';
+import { EVENTS } from '../puzzles/puzzle-events.js';
 
 export function createPreferences(getStorage) {
   const STORAGE_KEY = 'bcube-timer-history';

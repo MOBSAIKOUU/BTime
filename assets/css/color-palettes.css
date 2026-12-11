@@ -1,0 +1,571 @@
+/* BTime color palettes */
+
+/* Default: warm paper, graphite typography, and a restrained petrol accent. */
+:root {
+  --bg: #eeede8;
+  --panel: #f6f5ef;
+  --panel-strong: #fdfcf8;
+  --panel-soft: #eae9e2;
+  --border: #d3d4ca;
+  --text: #222928;
+  --muted: #555f5b;
+  --accent: #285e58;
+  --accent-2: #1e4c47;
+  --warning: #835317;
+  --danger: #a73331;
+  --success: #286746;
+  --shadow: 0 8px 28px #252c2c12, 0 1px 3px #252c2c08;
+  --accent-ink: #fffdf8;
+}
+
+/* Night or Dark */
+body.dark-mode {
+  color-scheme: dark;
+  --bg: #0b101c;
+  --panel: #151e2f;
+  --panel-strong: #182237;
+  --panel-soft: #263349;
+  --border: #45536a;
+  --text: #ecf1fa;
+  --muted: #b4c0d3;
+  --accent: #8ad8f8;
+  --accent-2: #a7e5fc;
+  --warning: #ffd278;
+  --danger: #ff9999;
+  --success: #80e3ad;
+  --shadow: 0 24px 60px rgba(2, 6, 23, 0.52);
+  --accent-ink: #101c2c;
+}
+
+/* Spidey: a suit-red timing surface framed by midnight blue and ink black. */
+body[data-palette="spidey"] {
+  color-scheme: dark;
+  --bg: #11141b;
+  --panel: #1a293e;
+  --panel-strong: #202d41;
+  --panel-soft: #293951;
+  --border: #51647e;
+  --text: #fff5f2;
+  --muted: #c2cedd;
+  --accent: #f3b5ba;
+  --accent-2: #ffd1d2;
+  --warning: #ffe0a0;
+  --danger: #ffc0c3;
+  --success: #b6efcf;
+  --shadow: 0 24px 60px #00000066;
+  background: var(--bg);
+  --accent-ink: #321e29;
+}
+
+body[data-palette="spidey"] .primary-button {
+  background: #853641;
+  border-color: #b56b76;
+  color: #fff7f5;
+  box-shadow: none;
+}
+
+body[data-palette="spidey"] .timer-panel .result-action { border-color: #68414e; }
+body[data-palette="spidey"] h1 { color: #ee969e; }
+body[data-palette="spidey"] select option { background: var(--panel-soft); color: var(--text); }
+
+/* Tuxedo: black and ivory, with gold on the wordmark and best results. */
+body[data-palette="tuxedo"] {
+  color-scheme: dark;
+  --bg: #101011;
+  --panel: #18181a;
+  --panel-strong: #1e1d20;
+  --panel-soft: #2b2a2d;
+  --border: #49464b;
+  --text: #f6f0e5;
+  --muted: #c0b8ad;
+  --accent: #dec27f;
+  --accent-2: #ead4a0;
+  --warning: #eac989;
+  --danger: #f2aaa5;
+  --success: #c1d8ae;
+  --shadow: 0 24px 60px #00000066;
+  background: var(--bg);
+  --accent-ink: #171719;
+}
+
+body[data-palette="tuxedo"] .primary-button {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #171719;
+  box-shadow: none;
+}
+
+body[data-palette="tuxedo"] h1,
+body[data-palette="tuxedo"] #bestTime,
+body[data-palette="tuxedo"] #bestAvg5,
+body[data-palette="tuxedo"] .scramble-refresh { color: var(--accent); }
+body[data-palette="tuxedo"] select option { background: var(--panel-soft); color: var(--text); }
+
+/* Bella Pink */
+body[data-palette="shell-pink"] {
+  --bg: #fce9ee;
+  --panel: #fff3f6;
+  --panel-strong: #fffafb;
+  --panel-soft: #f6dfe7;
+  --border: #e2bfc9;
+  --text: #441828;
+  --muted: #714453;
+  --accent: #a71a52;
+  --accent-2: #891640;
+  --warning: #864d18;
+  --danger: #a7163b;
+  --success: #2b6947;
+  --shadow: 0 24px 60px rgba(136, 19, 55, 0.12);
+  --accent-ink: #fff9fb;
+}
+
+/* Vanilla Cream / Dessert */
+body[data-palette="dessert"] {
+  --bg: #f8ecd4;
+  --panel: #fff6e5;
+  --panel-strong: #fffcf3;
+  --panel-soft: #f2e1c5;
+  --border: #e1c8a8;
+  --text: #472d25;
+  --muted: #73534a;
+  --accent: #9b442d;
+  --accent-2: #813720;
+  --warning: #825407;
+  --danger: #a7343d;
+  --success: #3a6640;
+  --shadow: 0 24px 60px rgba(120, 72, 36, 0.13);
+  --accent-ink: #fffaf0;
+}
+
+/* Lavender / Purple Palette */
+body[data-palette="purple"] {
+  --bg: #ece6f9;
+  --panel: #f4effe;
+  --panel-strong: #fcf9ff;
+  --panel-soft: #e8ddf6;
+  --border: #d7c9e9;
+  --text: #2d1b43;
+  --muted: #635180;
+  --accent: #6633a9;
+  --accent-2: #542789;
+  --warning: #874e17;
+  --danger: #a12649;
+  --success: #316846;
+  --shadow: 0 24px 60px rgba(76, 29, 149, 0.12);
+  --accent-ink: #fefaff;
+}
+
+/* Purple Mango: charcoal surfaces with muted violet and lavender accents. */
+body[data-palette="purple-mango"] {
+  color-scheme: dark;
+  --font-color: #dfd4ed;
+  --background-color: #403b50;
+  --board-color: #2c2a33;
+  --button-color: #40384a;
+  --link-color: #c8a9d7;
+  --logo-color: #ddbae8;
+  --logo-background: #2c2a33;
+  --bg: var(--background-color);
+  --panel: var(--board-color);
+  --panel-strong: var(--board-color);
+  --panel-soft: var(--button-color);
+  --border: #6a587b;
+  --text: var(--font-color);
+  --muted: #baabc9;
+  --accent: var(--link-color);
+  --accent-2: #dec1e9;
+  --warning: #f3cb82;
+  --danger: #f6a4ad;
+  --success: #a9dabc;
+  --shadow: 0 24px 60px #00000040;
+  --accent-ink: #302438;
+}
+
+body[data-palette="purple-mango"] .primary-button {
+  background: var(--button-color);
+  color: var(--font-color);
+  border-color: var(--border);
+  box-shadow: 0 12px 26px #8170af2e;
+}
+
+body[data-palette="purple-mango"] .brand-block {
+  background: var(--background-color);
+}
+
+body[data-palette="purple-mango"] h1 { color: var(--logo-color); }
+
+body[data-palette="purple-mango"] .palette-edition-tag {
+  background: var(--button-color);
+  border-color: #8170af;
+  color: var(--link-color);
+  text-transform: none;
+}
+
+/* Chessboard: clear black and white surfaces with neutral gray controls. */
+body[data-palette="chessboard"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: #101010;
+  --panel-strong: #171717;
+  --panel-soft: #282828;
+  --border: #565656;
+  --text: #ffffff;
+  --muted: #c6c6c6;
+  --accent: #eeeeee;
+  --accent-2: #ffffff;
+  --warning: #d4d4d4;
+  --danger: #e0e0e0;
+  --success: #ffffff;
+  --shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  background: var(--bg);
+  --accent-ink: #080808;
+}
+
+body[data-palette="chessboard"] .primary-button {
+  background: var(--accent);
+  color: #080808;
+  box-shadow: none;
+}
+
+/* Halloween Palette */
+body[data-palette="halloween"],
+body[data-palette="Halloween"] {
+  --bg: #100b18;
+  --panel: #201427;
+  --panel-strong: #281831;
+  --panel-soft: #382342;
+  --border: #664b67;
+  --text: #fff2e8;
+  --muted: #d5c0ef;
+  --accent: #ff9c55;
+  --accent-2: #ffb981;
+  --warning: #ffd273;
+  --danger: #ffaaa0;
+  --success: #86dba4;
+  --shadow: 0 24px 60px rgba(10, 5, 18, 0.65);
+  --accent-ink: #2a1424;
+}
+
+body[data-palette="halloween"] .page-shell,
+body[data-palette="Halloween"] .page-shell {
+  background: var(--bg);
+}
+
+body[data-palette="halloween"] .timer-display.holding,
+body[data-palette="halloween"] .timer-display.inspecting.space-held,
+body[data-palette="halloween"] .timer-state.holding,
+body[data-palette="Halloween"] .timer-display.holding,
+body[data-palette="Halloween"] .timer-display.inspecting.space-held,
+body[data-palette="Halloween"] .timer-state.holding {
+  color: #fb923c;
+}
+
+/* Christmas Palette */
+body[data-palette="christmas"] {
+  --bg: #e7f4eb;
+  --panel: #f2f9f3;
+  --panel-strong: #fbfefb;
+  --panel-soft: #dfede2;
+  --border: #bed5c5;
+  --text: #153b26;
+  --muted: #45634e;
+  --accent: #19673c;
+  --accent-2: #125433;
+  --warning: #895219;
+  --danger: #a91e38;
+  --success: #246e41;
+  --accent-ink: #fbfff8;
+  --shadow: 0 12px 34px #163d2922;
+}
+
+body[data-palette="christmas"] .page-shell {
+  background: var(--bg);
+}
+
+body[data-palette="christmas"] .history-header h2 {
+  color: #b5122b;
+}
+
+body[data-palette="christmas"] .scramble-refresh {
+  color: #fff;
+  border-color: #a91e38;
+  background: #a91e38;
+}
+
+body[data-palette="christmas"] .menu-button {
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* Oil spill: petrol black with vivid teal and violet accents. */
+body[data-palette="oilspill"] {
+  --bg: #0e1418;
+  --panel: #162027;
+  --panel-strong: #19272e;
+  --panel-soft: #273943;
+  --border: #4b606b;
+  --text: #eafbf6;
+  --muted: #b7cdce;
+  --accent: #6ce1c9;
+  --accent-2: #acebdc;
+  --warning: #ffcf83;
+  --danger: #ff9aaa;
+  --success: #9ceab9;
+  --shadow: 0 24px 60px rgba(2, 8, 24, 0.36);
+  --accent-ink: #112621;
+}
+
+body[data-palette="oilspill"] {
+  background: var(--bg);
+}
+
+body[data-palette="oilspill"] .page-shell {
+  background: transparent;
+}
+
+body[data-palette="oilspill"] .menu-button {
+  color: #d6b4ff;
+  background: #322746;
+  border-color: #65518d;
+}
+
+body[data-palette="oilspill"] .scramble-refresh {
+  color: var(--accent);
+  border-color: #526a76;
+}
+
+body[data-palette="oilspill"] h1 { color: #b7eddc; }
+
+/* Sunrise Palette */
+body[data-palette="sunrise"] {
+  color-scheme: light;
+  --bg: #f0e2db;
+  --panel: #f9ede5;
+  --panel-strong: #fff8f1;
+  --panel-soft: #ecdbd1;
+  --border: #d9bcb0;
+  --text: #422e2b;
+  --muted: #73564e;
+  --accent: #9d432b;
+  --accent-2: #813722;
+  --warning: #835318;
+  --danger: #9f3447;
+  --success: #37664a;
+  --shadow: 0 8px 24px #59362a10;
+  --accent-ink: #fff8f0;
+}
+
+body[data-palette="sunrise"] {
+  background: var(--bg);
+}
+
+body[data-palette="sunrise"] .page-shell {
+  background: transparent;
+}
+
+/* Shibuya: cyan and magenta signage against midnight blue. */
+body[data-palette="shibuya"] {
+  --bg: #0c1020;
+  --panel: #171e30;
+  --panel-strong: #1b2336;
+  --panel-soft: #29344c;
+  --border: #526079;
+  --text: #fff5fb;
+  --muted: #c1c9d9;
+  --accent: #74e3ec;
+  --accent-2: #aef2f5;
+  --warning: #ffe093;
+  --danger: #ff98bb;
+  --success: #a4f4d1;
+  --shadow: 0 8px 24px #00000026;
+  --accent-ink: #121f36;
+}
+
+body[data-palette="shibuya"] {
+  background: var(--bg);
+}
+
+body[data-palette="shibuya"]::before {
+  content: none;
+}
+
+body[data-palette="shibuya"] .page-shell {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+body[data-palette="shibuya"] .scramble-refresh,
+body[data-palette="shibuya"] .menu-button {
+  box-shadow: none;
+}
+
+body[data-palette="shibuya"] .menu-button {
+  color: #f7b2dd;
+  border-color: #92517b;
+  background: #392844;
+}
+
+body[data-palette="shibuya"] .scramble-refresh {
+  color: #a0f1fc;
+  border-color: #407889;
+  background: #1b394b;
+}
+
+body[data-palette="shibuya"] h1 { color: #f0a0d0; }
+
+/* Playground: a warm paper palette with candy-colored controls. */
+body[data-palette="cartoon"] {
+  --bg: #fff0be;
+  --panel: #fff8df;
+  --panel-strong: #fffaf0;
+  --panel-soft: #f6e7b9;
+  --border: #453853;
+  --text: #30243d;
+  --muted: #59486a;
+  --accent: #3448aa;
+  --accent-2: #273887;
+  --warning: #854700;
+  --danger: #982746;
+  --success: #1a694f;
+  --shadow: 5px 5px 0 #29243b;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, rgba(127, 91, 30, 0.16) 1px, transparent 1px);
+  background-size: 18px 18px;
+  --accent-ink: #fffaf0;
+}
+
+body[data-palette="cartoon"] .page-shell { background: transparent; }
+
+body[data-palette="cartoon"] .secondary-button,
+body[data-palette="cartoon"] .ghost-button,
+body[data-palette="cartoon"] .scramble-refresh,
+body[data-palette="cartoon"] .danger-button {
+  border: 2px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 2px 2px 0 var(--border);
+  color: var(--text);
+  background: #ffe48a;
+}
+
+body[data-palette="cartoon"] .danger-button { background: #ffc2c9; }
+body[data-palette="cartoon"] .result-action[data-action="dnf"] { background: #ffc2c9; }
+body[data-palette="cartoon"] .result-action[data-action="plus2"] { background: #ffe48a; }
+body[data-palette="cartoon"] .result-action[data-action="reset"] { background: #c9eddd; }
+
+body[data-palette="cartoon"] button:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+body[data-palette="cartoon"] button:disabled { box-shadow: none; }
+body[data-palette="cartoon"] h1 { text-shadow: 2px 2px 0 #ffe48a; }
+body[data-palette="cartoon"] .event-select,
+body[data-palette="cartoon"] .palette-select {
+  border: 2px solid var(--border);
+  background: #fffdf5;
+  color: var(--text);
+  border-radius: 7px;
+}
+body[data-palette="cartoon"] select option { background: #fffdf5; color: #29243b; }
+body[data-palette="cartoon"] .solve-dialog::backdrop { background: rgba(41, 36, 59, 0.3); }
+
+body[data-palette="spidey"] .palette-edition-tag { text-transform: none; }
+
+/* Milk Stick: Trish's ink-blue and cream signature palette. */
+body[data-palette="milk-stick"] {
+  color-scheme: dark;
+  --bg: #264875;
+  --panel: #203b62;
+  --panel-strong: #162d50;
+  --panel-soft: #31517c;
+  --border: #637b9a;
+  --text: #f3dfb2;
+  --muted: #cbbda9;
+  --accent: var(--text);
+  --accent-2: #e7ca92;
+  --accent-ink: #192f50;
+  --warning: #efc274;
+  --danger: #efaa9f;
+  --success: #a7d3bb;
+  --shadow: 0 20px 48px #12254266;
+}
+
+body[data-palette="milk-stick"] :is(.event-select, .palette-select, .menu-button, #clearHistory) {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+body[data-palette="milk-stick"] :is(.event-select, .palette-select, .menu-button, #clearHistory):enabled:hover {
+  background-color: var(--accent-2);
+}
+
+body[data-palette="milk-stick"] :is(.event-select, .palette-select) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23192f50' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px;
+}
+
+body[data-palette="milk-stick"] select option {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+body[data-palette="milk-stick"] .palette-edition-tag { text-transform: none; }
+
+.palette-filters { position: absolute; }
+body[data-palette="milk-stick"] scramble-display { filter: url("#milkStickCreamStickers"); }
+body[data-palette="milk-stick"] #milkStickStickerColor { flood-color: var(--text); }
+
+/* Conan blue: Shin's charcoal/navy palette with blue-gray text and brick-red controls. */
+body[data-palette="conan-blue"] {
+  color-scheme: dark;
+  --bg: #1d1e2b;
+  --panel: #25263a;
+  --panel-strong: #2b2c43;
+  --panel-soft: #37394f;
+  --border: #586277;
+  --text: #d2e0e7;
+  --muted: #a9bdca;
+  --accent: #91bed1;
+  --accent-2: #b5d5e2;
+  --warning: #e9c67e;
+  --danger: #f0a19a;
+  --success: #a6d6c5;
+  --button-color: #873e43;
+  --logo-color: #e39591;
+  --shadow: 0 24px 60px #10101e66;
+  --accent-ink: #192738;
+}
+
+body[data-palette="conan-blue"] .primary-button,
+body[data-palette="conan-blue"] .secondary-button,
+body[data-palette="conan-blue"] .ghost-button,
+body[data-palette="conan-blue"] .scramble-refresh,
+body[data-palette="conan-blue"] .result-action {
+  background: var(--button-color);
+  border-color: #ad6062;
+  color: #f4e5e5;
+  box-shadow: none;
+}
+
+body[data-palette="conan-blue"] h1 { color: var(--logo-color); }
+body[data-palette="conan-blue"] .palette-edition-tag {
+  background: var(--panel-soft);
+  color: var(--text);
+  text-transform: none;
+}
+
+/* The two work surfaces carry the palette colors across their internal sections. */
+body[data-palette="spidey"] .timer-workspace {
+  --card-fill: #552d39;
+  --panel-soft: #70404b;
+  --border: #996572;
+  --muted: #f1dbe0;
+}
+body[data-palette="cartoon"] .history-panel { --card-fill: #e1f1e5; --panel-soft: #d2e8da; }

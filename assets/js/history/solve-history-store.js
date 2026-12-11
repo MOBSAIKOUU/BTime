@@ -1,4 +1,4 @@
-import { AVERAGE_SIZES, getTrimmedAverage } from './domain/statistics.js';
+import { AVERAGE_SIZES, getTrimmedAverage } from '../solves/solve-statistics.js';
 
 // IndexedDB keeps full history on disk; each solve touches only nearby Ao5 windows.
 const DATABASE = 'btime-history';
@@ -197,24 +197,30 @@ export async function openHistoryStore() {
         tx.objectStore('events').put({ ...emptyEvent(eventCode), nextSequence: previous?.nextSequence || 0 });
       });
     },
-    async snapshot(eventCode, before = null) {
+    async readOlderSolves(eventCode, before, limit) {
       return transaction('readonly', async tx => {
         const solves = tx.objectStore('solves');
-        const pageRange = before === null ? range(eventCode) : range(eventCode, 0, before, false, true);
-        const [meta, latestRows, pageRows, bestRows, bestWindows, pageOffset] = await Promise.all([
+        const rows = await readNewestSolves(solves, range(eventCode, 0, before, false, true), limit);
+        return rows.reverse();
+      });
+    },
+    async snapshot(eventCode, oldestLoadedSequence = null) {
+      return transaction('readonly', async tx => {
+        const solves = tx.objectStore('solves');
+        const loadedRange = range(eventCode, oldestLoadedSequence ?? 0);
+        const [meta, latestRows, historyRows, bestRows, bestWindows] = await Promise.all([
           requestResult(tx.objectStore('events').get(eventCode)),
           readNewestSolves(solves, range(eventCode), RECENT_SOLVE_LIMIT),
-          readNewestSolves(solves, pageRange, PAGE_SIZE + 1),
+          oldestLoadedSequence === null ? [] : readNewestSolves(solves, loadedRange),
           readInIndexOrder(solves.index('byValue'), valueRange(eventCode), 1),
           readInIndexOrder(tx.objectStore('averages').index('byValue'), valueRange(eventCode), 1),
-          before === null ? Promise.resolve(0) : requestResult(solves.count(range(eventCode, before))),
         ]);
         const bestWindow = bestWindows[0];
         const bestSolves = bestWindow ? await Promise.all(bestWindow.sequences.map(sequence =>
           requestResult(solves.get([eventCode, sequence])))) : [];
         const latest = latestRows.reverse();
         return { ...(meta || emptyEvent(eventCode)), latest,
-          page: pageRows.slice(0, PAGE_SIZE).reverse(), pageOffset, hasOlder: pageRows.length > PAGE_SIZE,
+          page: oldestLoadedSequence === null ? latest.slice(-PAGE_SIZE) : historyRows.reverse(),
           bestSingle: bestRows[0] || null,
           bestAvg5: bestSolves.length === 5 && bestSolves.every(Boolean) ? averageOf(bestSolves, 5) : null,
           ...Object.fromEntries(AVERAGE_SIZES.map(size => ['avg' + size, averageOf(latest, size)])),

@@ -1,27 +1,30 @@
 # BTime PWA: implementation and testing
 
-All complete source files are included in the project. No build command or dependency
-installation is required: deploy the project root as static files over HTTPS.
+Run `node scripts/serve.cjs` for local development. Vercel runs
+`node scripts/build-static-site.cjs` and publishes the generated `dist/` directory.
+Both commands use Node's built-in modules.
 
 ## Files
 
 - `manifest.webmanifest`: BTime identity, `/` start URL and scope, standalone display,
   default theme/background `#eeede8`, and ordinary/maskable icons.
-- `sw.js`: versioned shell/static caches, network-first HTML with a four-second timeout,
-  cache-first static assets, atomic installation, and old-cache cleanup on activation.
-- `assets/js/pwa.js`: install prompt, iOS instructions, offline readiness, waiting-worker
+- `sw.js`: complete release snapshots for the timer and guide, offline vendor files,
+  and cleanup of obsolete caches after activation.
+- `assets/js/offline/install-and-updates.js`: install prompt, iOS instructions, offline readiness, waiting-worker
   notice, and explicit update acceptance. The app supplies the timer phase and
   history save status to decide when an update can be accepted.
-- `assets/js/app.js`: starts the application and connects the PWA, timer, and history.
-- `assets/js/scrambles/controller.js`: loads the offline worker client and maintains event queues.
-- `assets/js/tnoodle-client.mjs` and `tnoodle-worker.mjs`: worker lifecycle and TNoodle generation.
-- `index.html`: root manifest link, menu controls, update notice, and PWA script.
-- `assets/css/style.css`: small theme-aware install/update styles and menu scrolling.
+- `assets/js/start-timer-app.js`: starts the application and connects the PWA, timer, and history.
+- `assets/js/scrambles/scramble-queue.js`: loads the offline worker client and maintains event queues.
+- `assets/js/scrambles/tnoodle-client.mjs` and `tnoodle-worker.mjs`: worker lifecycle and TNoodle generation.
+- `index.html`: root manifest link, settings, update notice, and timer app entry point.
+- `assets/css/timer-app.css`: small theme-aware install/update styles and menu scrolling.
 - `assets/icons/`: 192 and 512 PNGs plus a separate opaque, safe-zone maskable 512 PNG,
   resized from `assets/Images/Logo/BtimeLogo-clean.png`.
 - `assets/vendor/`: local precompiled drawing modules and the content-hashed TNoodle engine.
   Workers, dynamic puzzle modules, solver code, and embedded WASM are included.
 - `scripts/vendor-offline.cjs`: optional maintenance downloader; not a build step.
+- `scripts/build-static-site.cjs`: fingerprints the deployable files and writes the
+  versioned HTML, styles, modules, and worker configuration to `dist/`.
 - `vercel.json`: MIME/cache headers and existing security headers. The live Vercel
   domain configuration manages the canonical-domain redirect.
 - `tests/pwa.test.cjs`: manifest, dependency closure, caching, and activation checks.
@@ -43,16 +46,13 @@ only completes after every required shell and library file is cached. No automat
 page refresh is needed on the first visit. A failed dependency download prevents
 installation; an existing working worker remains active.
 
-The application generates new scrambles offline, rather than relying on a small
-queue of previously saved scrambles. All 11 supported events use local workers and
-modules, and the drawing component also loads locally. Google fonts are optional:
-they are cached when encountered by the worker, with existing system-font fallbacks
-when unavailable. Analytics is not cached and may fail harmlessly offline.
+All 11 events generate fresh scrambles offline using local workers and modules.
+Drawings also load locally, and the interface uses system fonts. The worker serves
+the installed timer and guide from one release cache, including their application
+styles and scripts. Other pages and analytics use the network.
 
-HTML uses the network first and falls back to the installed `/index.html` offline.
-Static files use the cache first. API/payment endpoints and arbitrary cross-origin
-requests are not cached. Saved solves live in IndexedDB; preferences remain in localStorage;
-service-worker updates do not clear them.
+Saved solves live in IndexedDB and preferences live in localStorage. Accepting an
+update replaces cached application files and preserves both stores.
 
 ## Hosting
 
@@ -64,9 +64,9 @@ service-worker updates do not clear them.
    `application/manifest+json`; `.png` → `image/png`; `.wasm` → `application/wasm`
    if a future vendor snapshot adds separate WASM files. Do not rewrite missing
    asset/module requests to HTML, especially with `X-Content-Type-Options: nosniff`.
-4. `/sw.js` must use `Cache-Control: no-cache, max-age=0, must-revalidate`;
-   registration also sets `updateViaCache: 'none'`. Do not give the manifest a long
-   immutable cache lifetime. Keep unversioned HTML/CSS/application JS revalidatable.
+4. Serve the public HTML, `/sw.js`, and `/manifest.webmanifest` with revalidation.
+   The app registers with `updateViaCache: 'none'`. The content-versioned files under
+   `/assets/releases/` use immutable HTTP caching.
 5. Production currently redirects `btime.site` → `www.btime.site` in Vercel's domain
    configuration. Keep that existing origin and the matching canonical URL. Adding
    an opposite application redirect would create a loop. To switch deliberately to
@@ -76,25 +76,21 @@ service-worker updates do not clear them.
 6. On another host, reproduce `vercel.json`'s headers and redirect in that host's
    configuration. No CORS configuration is needed for the local library modules.
 7. If tightening CSP later, preserve same-origin module workers, their blob fallback,
-   WebAssembly compilation, optional Google fonts, and Vercel analytics as appropriate.
+   WebAssembly compilation, and Vercel analytics as appropriate.
    The existing conservative policy is retained.
 
 ## Releasing updates
 
-1. Change `CACHE_VERSION` in `sw.js` whenever changing shell/static/vendor files.
-2. Deploy the complete project together, including the vendor inventory and all files
-   referenced by it. Missing files make the new worker's installation fail safely.
-3. Returning users see **Update available, tap to refresh** when a worker is waiting.
-   Tapping activates it and reloads that tab. The action is disabled during inspection,
-   holding, and solving. There is no forced timer interruption or automatic reload.
-4. Other tabs are not forcibly reloaded. Finish active solves in those tabs before
-   accepting an update. For deployments that change vendor hashes, retain old vendor
-   files until old tabs have closed; an old tab can request a lazy module later.
-5. Cache-first assets intentionally remain at the installed version until activation.
-   Forgetting the version bump can leave stale CSS/JavaScript. Network-first HTML can
-   also reference a newer shell; avoid incompatible HTML/JS changes across releases
-   without an update test. Both application script URLs remain in the HTML so a
-   previous worker can still serve and start its cached installation/update UI.
+1. Build and deploy the complete `dist/` output. A missing precache file makes the
+   download fail and leaves the previous release active.
+2. BTime checks when it starts, returns to the foreground, or reconnects. After the
+   update finishes downloading, **Update available, tap to refresh** activates the
+   release and reloads that tab. The button is disabled while timing or saving solves.
+3. Other tabs can finish their current work and then use **Refresh to finish
+   updating**. The worker keeps the immediately preceding release cache so those
+   tabs can still request its files.
+4. For local release testing, build and serve `dist/`. The source server serves
+   unversioned files and uses a fixed development worker version.
 
 ## Testing checklist
 
@@ -124,17 +120,17 @@ service-worker updates do not clear them.
   Megaminx, Pyraminx, Skewb, and Square-1; verify every drawing.
 - Record solves, inspect saved scramble details/drawings, copy a scramble, and test
   penalties, statistics, themes, manual entry, inspection, and touch start/stop.
-- Reload offline again and confirm history/preferences persist. Optional web fonts
-  and analytics may be unavailable; timing and drawings must still function.
+- Reload offline again and confirm history/preferences persist. Timing and drawings
+  should work with the network disconnected.
 
 ### Update
 
-- With the current worker active, bump `CACHE_VERSION`, make a visible change, and
-  redeploy. DevTools → Service Workers → Update can trigger the check.
+- With the current worker active, change an app stylesheet and redeploy. Reopen the
+  app to trigger the check, or use DevTools → Service Workers → Update.
 - Confirm the new worker waits; the running page is not refreshed automatically.
 - Start inspection/a solve and confirm the update button is disabled. Stop, accept
-  the update, and verify one reload, the new styles/code, retained history, and old
-  BTime caches removed. Unrelated caches must remain.
+  the update, and verify one reload, the new styles/code, and retained history.
+  The current and immediately preceding release caches remain alongside unrelated caches.
 - Test a deliberately missing precache file in a disposable preview: the new worker
   should fail installation while the previous app remains usable.
 
@@ -152,18 +148,8 @@ service-worker updates do not clear them.
   scrambles for all 11 events with local modules/workers, checks actual rendered SVGs,
   and verifies waiting-update acceptance, the timer guard, reload, and cache cleanup.
 
-Verified in headless Chrome during implementation: 23 automated checks passed;
-offline reload and fresh generation for all 11 events passed; 12 SVG drawings rendered
-(the main drawing plus 11 probes); update/refresh and old-cache cleanup passed.
-Real-device installation still needs the manual checks above.
-Additional predeployment verification completed: Chromium reports no manifest or
-installability errors; 1920×1080, 390×844, 320×568, and 844×390 layouts have no clipped
-primary controls or document scrolling. Screenshots were inspected. The iOS install
-hint passed under simulated iPhone identification; this is not a physical-device test.
-Local Lighthouse scores: Performance 99, Accessibility 100, Best Practices 96, SEO 100.
-The Best Practices deduction is the expected local 404 for the Vercel Analytics
-endpoint, which must be checked on production. Physical iOS/Android installation
-and home-screen launch still require real devices.
+- Run `node tests/release-update-browser.cjs` with Playwright to verify a CSS-only
+  production build updates an installed app, preserves history, and reloads offline.
 
 ## Limits and feature risks
 
@@ -185,11 +171,15 @@ and home-screen launch still require real devices.
 ## Scalable solve history
 
 - There is no fixed solve-count cap. Browser quota and available device storage still apply.
-- `assets/js/history-store.js` stores solves individually in the `btime-history` IndexedDB database.
+- `assets/js/history/solve-history-store.js` stores solves individually in the `btime-history` IndexedDB database.
 - Per-event totals and indexes provide Best Single, Best Ao5, current Ao5/Ao12/Ao25/Ao50/Ao100, and Mean without rescanning the archive.
 - Appending a solve updates one rolling Ao5 window. Editing/deleting a solve updates at most five affected windows.
-- Only the newest 100 records for current averages, one optional 50-record history page, and the current best-result breakdowns remain in UI memory.
-- Newer/Older buttons use sequence cursors, so older solves stay accessible without building an unbounded DOM.
+- BTime reads the newest 100 records for current averages. The history list starts with
+  50 records and prefetches the next 50 when the user is about a screen from the
+  end of the loaded list.
+- Reads use the oldest loaded sequence as a cursor, so opening a large archive
+  keeps the initial data small. The browser renders the visible rows and one screen
+  of rows on either side. It keeps the visible solve anchored as records change.
 - Existing localStorage records migrate once per event in an atomic transaction. The old data remains as a backup; a committed event marker prevents duplicate migration, including after Clear.
 - Failed writes stay queued in the tab and expose a Retry action; history is never silently pruned to recover space.
 - Browsers without IndexedDB use basic localStorage persistence, without a solve cap, with reduced scalability.
@@ -201,6 +191,5 @@ and home-screen launch still require real devices.
 
 Ao25, Ao50, and Ao100 use the same interactive breakdown and copy action as Ao5/Ao12.
 Current averages trim 5% at each end, rounded up: two solves for Ao25, three for Ao50,
-and five for Ao100. Current-average reads are bounded to the latest 100 solves, while
-history navigation still displays 50 records per page. No database schema change is
-required. Run `node tests/extended-stats-browser.cjs` for focused browser coverage.
+and five for Ao100. Current-average reads are bounded to the latest 100 solves.
+Run `node tests/extended-stats-browser.cjs` for focused browser coverage.

@@ -1,6 +1,6 @@
 import { bindConfirmationAction } from './confirmation-tap.js';
-import { getEventLabel, getScrambleEventCode } from '../domain/events.js';
-import { formatHistoryValue } from '../domain/solve-format.js';
+import { getEventLabel, getScrambleEventCode } from '../puzzles/puzzle-events.js';
+import { formatHistoryValue } from '../solves/solve-format.js';
 
 export function createSolveDialogs({
   document, customElements, performance, setTimeout, timerPanel,

@@ -1,4 +1,4 @@
-import { getEventLabel } from './events.js';
+import { getEventLabel } from '../puzzles/puzzle-events.js';
 
 const VALID_RESULTS = new Set(['ok', '+2', 'dnf']);
 

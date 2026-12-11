@@ -67,7 +67,7 @@ async function download(url) {
     fs.writeFileSync(path.join(directory, filename(url)), content);
   }
   const entries = { ...Object.fromEntries(Object.entries(roots).map(([name, url]) => [name, '/assets/vendor/' + filename(url)])),
-    scramble: '/assets/js/tnoodle-client.mjs', tnoodle: previousEntries.tnoodle, tnoodleTables: previousEntries.tnoodleTables };
+    scramble: '/assets/js/scrambles/tnoodle-client.mjs', tnoodle: previousEntries.tnoodle, tnoodleTables: previousEntries.tnoodleTables };
   fs.writeFileSync(path.join(directory, 'entries.json'), JSON.stringify(entries, null, 2) + '\n');
   const inventory = [...resources.keys()].map((url) => ({ path: '/assets/vendor/' + filename(url), source: url }));
   inventory.push(tnoodleEntry, tableEntry);

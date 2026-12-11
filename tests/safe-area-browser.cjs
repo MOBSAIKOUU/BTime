@@ -7,7 +7,7 @@ const path = require('node:path');
 const playwright = require(process.env.BTIME_PLAYWRIGHT_PATH || 'playwright');
 const engine = process.env.BTIME_BROWSER_ENGINE || 'webkit';
 const origin = process.env.BTIME_TEST_ORIGIN || 'http://127.0.0.1:4173';
-const css = fs.readFileSync(path.join(__dirname, '../assets/css/style.css'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '../assets/css/timer-app.css'), 'utf8');
 const cases = [
   { name: 'Safari portrait', width: 390, height: 664 },
   { name: 'Android portrait', width: 412, height: 915 },
@@ -36,7 +36,7 @@ const cases = [
         const insets = Object.fromEntries(['top', 'bottom', 'left', 'right'].map(side => [side, scenario[side] || 0]));
         // Zero-inset cases use native env() evaluation to cover ordinary browsers.
         if (Object.values(insets).some(Boolean)) {
-          await context.route('**/assets/css/style.css', route => route.fulfill({ contentType: 'text/css',
+          await context.route('**/assets/css/timer-app.css', route => route.fulfill({ contentType: 'text/css',
             body: css.replace(/env\(safe-area-inset-(top|bottom|left|right)(?:,\s*0px)?\)/g, (_, side) => insets[side] + 'px').replace(/\b100dvh\b/g, value => scenario.dynamicHeight ? scenario.dynamicHeight + 'px' : value) }));
         }
         await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
@@ -58,8 +58,11 @@ const cases = [
             const box = document.querySelector(selector).getBoundingClientRect();
             return { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
           };
+          const cards = [...document.querySelectorAll('.app-layout > .app-card')];
           return { event: document.querySelector('#eventSelect').value, shell: rect('.page-shell'), header: rect('.topbar'), menuButton: rect('#menuToggle'), logo: rect('.brand-mark'),
-            timer: rect('#timerPanel'), digits: rect('#timerDisplay'), footer: rect('.page-footer'),
+            workspace: rect('.timer-workspace'), history: rect('.history-panel'),
+            cardBorders: cards.map(card => getComputedStyle(card).borderWidth),
+            timer: rect('#timerPanel'), digits: rect('#timerDisplay'),
             scramble: rect('.scramble-panel'), text: rect('#scrambleText'), stats: rect('.stats-panel'), actions: rect('#solveActions'),
             textHeight: document.querySelector('#scrambleText').clientHeight, textScrollHeight: document.querySelector('#scrambleText').scrollHeight,
             padding: parseFloat(getComputedStyle(document.querySelector('.page-shell')).paddingTop),
@@ -73,8 +76,8 @@ const cases = [
         });
         const check = async () => {
           const layout = await measure();
-          const gap = scenario.height <= 540 && scenario.width > scenario.height ? 4
-            : scenario.width <= 840 ? 8 : Math.max(14, Math.min(36, scenario.width * 0.022));
+          const gap = scenario.height <= 540 && scenario.width > scenario.height ? 8
+            : scenario.width <= 840 ? 12 : Math.max(16, Math.min(40, scenario.width * 0.025));
           assert.ok(Math.abs(layout.padding - (insets.top + gap)) < 0.1, scenario.name + ': inset plus normal spacing');
           assert.ok(Math.abs(layout.header.top + layout.scrollY - (insets.top + gap)) < 1, scenario.name + ': header follows shell padding once: ' + JSON.stringify(layout));
           for (const box of [layout.header, layout.menuButton, layout.logo]) {
@@ -91,13 +94,20 @@ const cases = [
             assert.notEqual(layout.workspaceOverflow, 'scroll', 'No added workspace scrollbar');
           }
           assert.notEqual(layout.headerPosition, 'fixed'); assert.notEqual(layout.headerPosition, 'absolute');
+          assert.deepEqual(layout.cardBorders, ['0px', '0px'], scenario.name + ': two borderless app cards');
+          if (scenario.width <= 840 && scenario.height > scenario.width) {
+            assert.ok(layout.workspace.bottom < layout.history.top, scenario.name + ': history below timer');
+          } else {
+            assert.ok(layout.workspace.right < layout.history.left, scenario.name + ': history beside timer');
+          }
           assert.ok(layout.digits.top >= layout.timer.top && layout.digits.bottom <= layout.timer.bottom, scenario.name + ': timer fits: ' + JSON.stringify(layout));
           assert.ok(layout.text.top >= layout.scramble.top && layout.text.bottom <= layout.scramble.bottom + 1, scenario.name + ': all scramble text stays inside its panel: ' + JSON.stringify(layout));
           assert.ok(layout.textScrollHeight <= layout.textHeight + 1, scenario.name + ': no internal scramble scrolling');
           assert.ok(layout.scramble.bottom <= layout.timer.top && layout.timer.bottom <= layout.stats.top, scenario.name + ': scramble, timer and stats do not overlap: ' + JSON.stringify(layout));
           assert.ok(layout.actions.top >= layout.timer.top && layout.actions.bottom <= layout.timer.bottom, scenario.name + ': timer controls stay inside timer');
           assert.ok(layout.width <= scenario.width + 1, scenario.name + ': no horizontal overflow');
-          assert.ok(layout.footer.bottom <= Math.max(scenario.height, layout.height) - insets.bottom + 1, scenario.name + ': footer clears home indicator');
+          assert.ok(Math.max(layout.workspace.bottom, layout.history.bottom) <= scenario.height - insets.bottom + 1,
+            scenario.name + ': the cards clear the home indicator');
 
         };
         await check();

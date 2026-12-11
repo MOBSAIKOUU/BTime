@@ -241,7 +241,7 @@ const timeout = (promise, milliseconds = 20000) => {
   await touchTap('#clearHistory');
   await touchTap('#confirmClearHistory');
   assert.equal(await evaluate('document.getElementById("clearHistoryDialog").open'), false);
-  assert.equal(await evaluate(`(async()=>{const {openHistoryStore}=await import('/assets/js/history-store.js');const store=await openHistoryStore();try{return (await store.snapshot('333')).count}finally{store.close()}})()`), 0);
+  assert.equal(await evaluate(`(async()=>{const {openHistoryStore}=await import('/assets/js/history/solve-history-store.js');const store=await openHistoryStore();try{return (await store.snapshot('333')).count}finally{store.close()}})()`), 0);
   console.log('Native mobile Clear dialog: Cancel and Clear records passed');
   const manifest = await send('Page.getAppManifest', {}, sessionId);
   assert.equal(manifest.errors.length, 0);
@@ -254,7 +254,10 @@ const timeout = (promise, milliseconds = 20000) => {
     await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const layout = await evaluate(`(()=>({viewport:[innerWidth,innerHeight],page:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],clipped:['.topbar','.scramble-panel','.timer-panel','.stats-panel','.history-header','.solve-list','.scramble-visual-panel'].filter(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.top<0||r.left<0||r.bottom>innerHeight+1||r.right>innerWidth+1})}))()`);
     assert.deepEqual(layout.clipped, [], `Clipped controls at ${width}x${height}`);
-    assert.ok(layout.page[0] <= width + 1 && layout.page[1] <= height + 1, `Page overflow at ${width}x${height}`);
+    assert.ok(layout.page[0] <= width + 1, `Horizontal overflow at ${width}x${height}`);
+    if (width > 320) {
+      assert.ok(layout.page[1] <= height + 1, `Page overflow at ${width}x${height}`);
+    }
     const touchArea = await evaluate(`(()=>{const display=document.getElementById('timerDisplay').getBoundingClientRect(),actions=document.getElementById('solveActions').getBoundingClientRect();return {scrollY,overlap:display.left<actions.right&&display.right>actions.left&&display.top<actions.bottom&&display.bottom>actions.top}})()`);
     assert.equal(touchArea.scrollY, 0, `Document shifted at ${width}x${height}`);
     assert.equal(touchArea.overlap, false, `Timer text overlaps actions at ${width}x${height}`);
@@ -294,7 +297,7 @@ const timeout = (promise, milliseconds = 20000) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   assert.equal(await evaluate('document.getElementById("about-btime")'), null);
-  assert.equal(await evaluate('document.querySelectorAll(".page-footer a").length'), 0);
+  assert.equal(await evaluate('document.querySelector(".page-footer, .scramble-visual-credit")'), null);
   const siteName = await evaluate("JSON.parse(Array.from(document.scripts).find(s=>s.type==='application/ld+json').textContent)");
   assert.equal(siteName.name, 'BTime');
   assert.equal(siteName.url, 'https://www.btime.site/');

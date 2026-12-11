@@ -1,7 +1,13 @@
-import { AVERAGE_SIZES, getBestAverage, getSolveValue, getTrimmedAverage } from '../domain/statistics.js';
-import { formatMetric } from '../domain/time.js';
-import { formatHistoryValue } from '../domain/solve-format.js';
-import { getEventLabel } from '../domain/events.js';
+import { AVERAGE_SIZES, getBestAverage, getSolveValue, getTrimmedAverage } from '../solves/solve-statistics.js';
+import { formatMetric } from '../solves/solve-time.js';
+import { formatHistoryValue } from '../solves/solve-format.js';
+import { getEventLabel } from '../puzzles/puzzle-events.js';
+
+function showMetric(element, value) {
+  if (!element) return;
+  element.textContent = value;
+  element.style.setProperty('--metric-length', value.length);
+}
 
 export function createStatisticsView({ document, history, getCurrentEvent, getTimerPhase, showSolveDetails, isSolveDetailsOpen }) {
   // Statistics Elements
@@ -51,13 +57,11 @@ export function createStatisticsView({ document, history, getCurrentEvent, getTi
       const kind = 'avg' + size;
       const average = history.getSnapshot()?.[kind] || getTrimmedAverage(history.getRecentSolves(), size);
       statisticTargets[kind] = average.solves.length ? average : null;
-      if (averageTimeElements[size]) {
-        averageTimeElements[size].textContent = average.isDnf ? 'DNF' : formatMetric(average.value);
-      }
+      showMetric(averageTimeElements[size], average.isDnf ? 'DNF' : formatMetric(average.value));
     }
-    bestTimeEl.textContent = formatMetric(bestSingle ? getSolveValue(bestSingle) : null);
-    bestAvg5El.textContent = formatMetric(bestAvg5?.value);
-    if (meanTimeEl) meanTimeEl.textContent = formatMetric(meanTime);
+    showMetric(bestTimeEl, formatMetric(bestSingle ? getSolveValue(bestSingle) : null));
+    showMetric(bestAvg5El, formatMetric(bestAvg5?.value));
+    showMetric(meanTimeEl, formatMetric(meanTime));
     syncStatisticButtons();
   }
 

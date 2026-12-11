@@ -50,41 +50,50 @@
       }
     </script>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
-
     <link
       rel="icon"
-      href="assets/Images/Logo/Favicon Assets/favicon.ico"
+      href="/assets/Images/Logo/Favicon Assets/favicon.ico"
       sizes="32x32"
     />
     <link
       rel="apple-touch-icon"
-      href="assets/Images/Logo/Favicon Assets/apple-touch-icon.png"
+      href="/assets/Images/Logo/Favicon Assets/apple-touch-icon.png"
     />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="canonical" href="https://www.btime.site/" />
-    <link rel="stylesheet" href="assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/color-palettes.css" />
+    <link rel="stylesheet" href="/assets/css/timer-app.css" />
   </head>
 
   <body>
+    <svg class="palette-filters" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <!-- Tint near-white sticker pixels while preserving the other face colors. -->
+        <filter id="milkStickCreamStickers" color-interpolation-filters="sRGB">
+          <feColorMatrix
+            in="SourceGraphic"
+            values="0 0 0 0 0
+                    0 0 0 0 0
+                    0 0 0 0 0
+                    8 8 8 0 -23"
+            result="whiteStickerMask"
+          />
+          <feFlood id="milkStickStickerColor" flood-color="#f3dfb2" result="cream" />
+          <feComposite in="cream" in2="whiteStickerMask" operator="in" result="creamStickers" />
+          <feComposite in="creamStickers" in2="SourceGraphic" operator="atop" />
+        </filter>
+      </defs>
+    </svg>
     <div class="page-shell">
       <!-- Top Bar: Brand Logo & Settings Menu -->
       <header class="topbar">
         <div class="brand-block">
           <img
             class="brand-mark"
-            src="assets/Images/Logo/BtimeLogo-clean.png"
-            alt="BTime logo"
+            src="/assets/Images/Logo/BtimeLogo-clean.png"
+            alt=""
           />
-          <div>
-            <p class="eyebrow">Your cube buddy</p>
-            <h1>BTime</h1>
-          </div>
+          <h1>BTime</h1>
         </div>
 
         <div class="topbar-actions">
@@ -196,9 +205,9 @@
       <!-- Main Application Layout -->
       <main class="app-layout">
         <!-- Left: Workspace (Scramble, Timer, Statistics) -->
-        <div class="timer-workspace">
+        <section class="timer-workspace app-card" aria-label="Timing and statistics">
           <!-- Scramble Generator Panel -->
-          <section class="panel scramble-panel">
+          <section class="scramble-panel" aria-label="Scramble">
             <div class="panel-header">
               <div class="event-control">
                 <select
@@ -240,7 +249,7 @@
 
           <!-- Interactive Timer Display Panel -->
           <section
-            class="panel timer-panel"
+            class="timer-panel"
             id="timerPanel"
             aria-label="Cube timer panel"
             tabindex="0"
@@ -304,27 +313,31 @@
           </section>
 
           <!-- Session Statistics Panel -->
-          <aside class="panel stats-panel">
+          <section class="stats-panel" aria-label="Session statistics">
             <button
               id="stat-bestSingle"
               class="stat-row stat-button"
               type="button"
+              aria-labelledby="bestTimeLabel bestTime"
+              title="Best single"
               aria-haspopup="dialog"
               aria-controls="solveDetails"
               disabled
             >
-              <span>Best single</span>
+              <span id="bestTimeLabel">Best</span>
               <strong id="bestTime">--</strong>
             </button>
             <button
               id="stat-bestAvg5"
               class="stat-row stat-button"
               type="button"
+              aria-labelledby="bestAvg5Label bestAvg5"
+              title="Best Ao5"
               aria-haspopup="dialog"
               aria-controls="averageDetails"
               disabled
             >
-              <span>Best Ao5</span>
+              <span id="bestAvg5Label">BAo5</span>
               <strong id="bestAvg5">--</strong>
             </button>
             <button
@@ -389,56 +402,37 @@
               <span>Mean</span>
               <strong id="meanTime">--</strong>
             </div>
-          </aside>
-        </div>
+          </section>
+        </section>
 
         <!-- Right: Session History & Visual Cube Drawing -->
-        <aside class="panel history-panel">
-          <div class="history-header">
-            <h2>Solves</h2>
-            <div class="history-controls">
-              <button id="clearHistory" class="ghost-button" type="button">
-                Clear
+        <aside class="history-panel app-card" aria-label="Solves and scramble drawing">
+          <div class="solve-history">
+            <div class="history-header">
+              <h2>Solves</h2>
+              <div class="history-controls">
+                <button id="clearHistory" class="ghost-button" type="button">
+                  Clear
+                </button>
+              </div>
+              <p
+                id="historyStorageStatus"
+                class="history-storage-status"
+                role="status"
+                hidden
+              ></p>
+              <button
+                id="retryHistory"
+                class="history-retry"
+                type="button"
+                hidden
+              >
+                Retry history
               </button>
             </div>
-            <p
-              id="historyStorageStatus"
-              class="history-storage-status"
-              role="status"
-              hidden
-            ></p>
-            <button
-              id="retryHistory"
-              class="history-retry"
-              type="button"
-              hidden
-            >
-              Retry saving history
-            </button>
+            <ol id="solveList" class="solve-list" role="list" tabindex="0" aria-label="Solve history"></ol>
+            <p id="historyRange" class="history-range" role="status" hidden></p>
           </div>
-          <ol id="solveList" class="solve-list"></ol>
-          <nav
-            id="historyPagination"
-            class="history-pagination"
-            aria-label="Solve history pages"
-            hidden
-          >
-            <button
-              id="newerHistory"
-              type="button"
-              aria-label="Show newer solves"
-            >
-              Newer
-            </button>
-            <span id="historyRange" aria-live="polite"></span>
-            <button
-              id="olderHistory"
-              type="button"
-              aria-label="Show older solves"
-            >
-              Older
-            </button>
-          </nav>
 
           <!-- Visual 2D/3D Scramble Drawing -->
           <section
@@ -461,19 +455,9 @@
             >
               Loading scramble drawing…
             </p>
-            <small class="scramble-visual-credit">
-              Generated by
-              <a
-                href="https://github.com/cubing/scramble-display"
-                target="_blank"
-                rel="noopener noreferrer"
-                >Scramble-Display</a
-              >
-            </small>
           </section>
         </aside>
       </main>
-      <footer class="page-footer">&copy; 2026 Jaaayy.</footer>
     </div>
 
     <!-- Modal: Individual Solve Details & Modifier Actions -->
@@ -682,8 +666,6 @@
     <script defer src="/_vercel/insights/script.js"></script>
 
     <!-- Application Script -->
-    <script type="module" src="/assets/js/app.js"></script>
-    <!-- An installed worker can serve the previous app scripts with new HTML. -->
-    <script type="module" src="/assets/js/pwa.js"></script>
+    <script type="module" src="/assets/js/start-timer-app.js"></script>
   </body>
 </html>

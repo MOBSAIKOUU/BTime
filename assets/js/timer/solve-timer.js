@@ -1,4 +1,4 @@
-import { formatTime, parseManualTime } from '../domain/time.js';
+import { formatTime, parseManualTime } from '../solves/solve-time.js';
 
 const INSPECTION_SECONDS = 15;
 const INSPECTION_GRACE_SECONDS = 1;
@@ -482,7 +482,7 @@ export function createTimer({
       const isReadOnlyTimerDisplay = event.target === timerDisplay && timerDisplay.readOnly;
       if (
         !isReadOnlyTimerDisplay &&
-        event.target?.closest?.('input, button, select, textarea, [contenteditable="true"]')
+        event.target?.closest?.('input, button, select, textarea, #solveList, [contenteditable="true"]')
       ) {
         return;
       }

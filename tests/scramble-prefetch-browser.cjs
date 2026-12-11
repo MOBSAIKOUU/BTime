@@ -18,7 +18,7 @@ const engine = process.env.BTIME_BROWSER_ENGINE || 'webkit';
     while (generations < 6 && Date.now() < deadline) await page.waitForTimeout(100);
     assert.ok(generations >= 6, 'Active event filled its five-item queue');
     await page.evaluate(async () => {
-      const { randomScrambleForEvent } = await import('/assets/js/tnoodle-client.mjs');
+      const { randomScrambleForEvent } = await import('/assets/js/scrambles/tnoodle-client.mjs');
       window.testWarmupPending = true;
       window.testWarmupError = null;
       randomScrambleForEvent('444', { background: true })
