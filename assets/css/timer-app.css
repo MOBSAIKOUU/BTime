@@ -5,9 +5,13 @@
   --feedback: 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-:where(button, select, a):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+:focus { outline: none; }
+
+@media (forced-colors: active) {
+  :is(button, input, select):focus {
+    /* Keep the system border color when the browser would highlight it on focus. */
+    border-color: ButtonBorder !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -246,7 +250,7 @@ h1 {
   padding: var(--card-padding);
 }
 
-/* Shape the fill only so focus rings and scrollable content stay unobstructed. */
+/* Shape the fill only so scrollable content stays unobstructed. */
 .app-card::before {
   content: "";
   position: absolute;
@@ -340,13 +344,6 @@ h1 {
   cursor: default;
 }
 
-.timer-panel:focus { outline: none; }
-.timer-panel:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--control-radius);
-}
-
 .event-control { min-width: 0; }
 
 .event-control .event-select {
@@ -369,7 +366,6 @@ h1 {
   padding: 0 0.12em;
   border: 1px solid transparent;
   border-radius: var(--control-radius);
-  outline: none;
   background: transparent;
   color: var(--text);
   text-align: center;
@@ -399,11 +395,6 @@ h1 {
   cursor: text;
   user-select: text;
   box-shadow: 0 4px 14px color-mix(in srgb, var(--text) 6%, transparent);
-}
-
-.timer-panel.manual-entry-active .timer-display:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .timer-display[aria-invalid="true"] {
@@ -580,7 +571,6 @@ body[data-palette="chessboard"] .timer-state.holding {
 .stat-button { cursor: pointer; transition: background-color var(--feedback); }
 .stat-button:enabled:hover { background-color: var(--panel-soft); }
 
-.stat-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stat-button:disabled { cursor: default; }
 
 .average-scramble-panel { margin-bottom: 16px; }
@@ -695,7 +685,6 @@ body[data-palette="chessboard"] .timer-state.holding {
   height: var(--solve-row-height);
   padding-bottom: 4px;
 }
-.solve-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .solve-empty {
   padding: 8px 0;
@@ -722,7 +711,6 @@ body[data-palette="chessboard"] .timer-state.holding {
 }
 
 .solve-record-button:hover { background-color: var(--panel-soft); }
-.solve-record-button:focus-visible { outline: 2px solid var(--accent); }
 .solve-record-button .index,
 .solve-record-button .tag { color: var(--muted); font-size: 0.75rem; }
 .solve-record-button .time {
@@ -1115,7 +1103,6 @@ html.ios-standalone body {
   cursor: pointer;
 }
 #refreshBTime:disabled { opacity: 0.5; cursor: default; }
-#refreshBTime:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .settings-menu { max-height: calc(100dvh - 140px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 840px), (max-height: 540px) and (orientation: landscape) {
   .settings-menu { max-height: calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
@@ -1151,6 +1138,5 @@ html.ios-standalone body {
   color: var(--text);
   cursor: pointer;
 }
-.history-retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .history-storage-status { flex: 1 0 100%; margin: 6px 0; color: var(--muted); font-size: 0.7rem; }
 

@@ -1,4 +1,6 @@
 /* Standalone guide styles; this file is not loaded by the timer page. */
+:focus { outline: none; }
+
 .site-info {
   box-sizing: border-box;
   width: 100%;
@@ -29,7 +31,6 @@
 .site-info section { margin-top: 36px; scroll-margin-top: 24px; }
 .site-info a { color: var(--accent, #28635e); text-underline-offset: 3px; }
 .site-info a:hover { text-decoration-thickness: 2px; }
-.site-info a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 .site-info kbd { font: inherit; font-weight: 600; }
 
 /* The guide does not load timer code, workers, or remote fonts. */
