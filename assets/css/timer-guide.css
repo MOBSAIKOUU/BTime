@@ -38,6 +38,7 @@
   background: #eeede8;
   color: #252c2c;
   font-family: system-ui, sans-serif;
+  -webkit-text-stroke: 0.2px currentColor;
 }
 
 .guide-page .site-info { max-width: 850px; border-top: 0; }

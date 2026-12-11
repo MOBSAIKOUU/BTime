@@ -48,6 +48,12 @@ body {
   padding: 0;
   overscroll-behavior-y: none;
   overflow: clip;
+  /* A fine stroke adds weight to system fonts without changing text metrics. */
+  -webkit-text-stroke: 0.2px currentColor;
+}
+
+:where(.scramble-text, #solveDetailScramble, .average-breakdown) {
+  -webkit-text-stroke-width: 0;
 }
 
 button {
