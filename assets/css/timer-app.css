@@ -7,6 +7,11 @@
 
 :focus { outline: none; }
 
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (forced-colors: active) {
   :is(button, input, select):focus {
     /* Keep the system border color when the browser would highlight it on focus. */
@@ -711,6 +716,7 @@ body[data-palette="chessboard"] .timer-state.holding {
 }
 
 .solve-record-button:hover { background-color: var(--panel-soft); }
+.solve-record-button:focus-visible { outline-offset: -2px; }
 .solve-record-button .index,
 .solve-record-button .tag { color: var(--muted); font-size: 0.75rem; }
 .solve-record-button .time {
